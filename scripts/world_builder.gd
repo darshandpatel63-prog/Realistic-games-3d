@@ -1,0 +1,295 @@
+extends Node3D
+
+const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
+
+@export var world_size: float = 260.0
+@export_range(33, 193, 8) var grid_resolution: int = 129
+@export_range(0, 500, 10) var tree_count: int = 165
+@export_range(0, 200, 5) var rock_count: int = 62
+
+var _height_noise: FastNoiseLite
+var _detail_noise: FastNoiseLite
+var _ridge_noise: FastNoiseLite
+
+func build_world() -> void:
+	_configure_noise()
+	_create_terrain()
+	_create_water()
+	_create_forest()
+	_create_rocks()
+
+func _configure_noise() -> void:
+	_height_noise = FastNoiseLite.new()
+	_height_noise.seed = 6042026
+	_height_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_height_noise.frequency = 0.007
+	_height_noise.fractal_octaves = 5
+	_height_noise.fractal_gain = 0.48
+
+	_detail_noise = FastNoiseLite.new()
+	_detail_noise.seed = 17031
+	_detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_detail_noise.frequency = 0.031
+	_detail_noise.fractal_octaves = 3
+	_detail_noise.fractal_gain = 0.42
+
+	_ridge_noise = FastNoiseLite.new()
+	_ridge_noise.seed = 92177
+	_ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_ridge_noise.frequency = 0.0085
+	_ridge_noise.fractal_octaves = 3
+
+func get_height(x: float, z: float) -> float:
+	var broad := _height_noise.get_noise_2d(x, z) * 12.0
+	var detail := _detail_noise.get_noise_2d(x, z) * 1.65
+	var ridge_value := 1.0 - absf(_ridge_noise.get_noise_2d(x, z))
+	var ridges := pow(maxf(ridge_value - 0.70, 0.0), 2.0) * 48.0
+	var distance_from_start := Vector2(x, z).length()
+	var clearing := clampf(1.0 - distance_from_start / 27.0, 0.0, 1.0)
+	return lerpf(broad + detail + ridges, 1.15 + detail * 0.18, clearing * 0.88)
+
+func _create_terrain() -> void:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	var half_size := world_size * 0.5
+	var step := world_size / float(grid_resolution - 1)
+
+	for z_index in range(grid_resolution):
+		for x_index in range(grid_resolution):
+			var x := -half_size + float(x_index) * step
+			var z := -half_size + float(z_index) * step
+			var height := get_height(x, z)
+			vertices.append(Vector3(x, height, z))
+
+			var left_height := get_height(x - 1.0, z)
+			var right_height := get_height(x + 1.0, z)
+			var back_height := get_height(x, z - 1.0)
+			var front_height := get_height(x, z + 1.0)
+			var normal := Vector3(left_height - right_height, 2.4, back_height - front_height).normalized()
+			normals.append(normal)
+			colors.append(_terrain_color(height, normal))
+			uvs.append(Vector2(float(x_index) / float(grid_resolution - 1), float(z_index) / float(grid_resolution - 1)))
+
+	for z_index in range(grid_resolution - 1):
+		for x_index in range(grid_resolution - 1):
+			var a := z_index * grid_resolution + x_index
+			var b := a + 1
+			var c := a + grid_resolution
+			var d := c + 1
+			indices.append(a)
+			indices.append(c)
+			indices.append(b)
+			indices.append(b)
+			indices.append(c)
+			indices.append(d)
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var terrain_mesh := ArrayMesh.new()
+	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var terrain_material := StandardMaterial3D.new()
+	terrain_material.vertex_color_use_as_albedo = true
+	terrain_material.roughness = 0.96
+	terrain_material.metallic = 0.0
+	terrain_mesh.surface_set_material(0, terrain_material)
+
+	var terrain_instance := MeshInstance3D.new()
+	terrain_instance.name = "CodeGeneratedTerrain"
+	terrain_instance.mesh = terrain_mesh
+	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(terrain_instance)
+
+	var triangle_faces := PackedVector3Array()
+	for index in indices:
+		triangle_faces.append(vertices[index])
+
+	var collision := ConcavePolygonShape3D.new()
+	collision.set_faces(triangle_faces)
+	var static_body := StaticBody3D.new()
+	static_body.name = "TerrainCollision"
+	var collision_node := CollisionShape3D.new()
+	collision_node.shape = collision
+	static_body.add_child(collision_node)
+	add_child(static_body)
+
+func _terrain_color(height: float, normal: Vector3) -> Color:
+	var grass := Color(0.19, 0.32, 0.19)
+	var dry_grass := Color(0.39, 0.38, 0.24)
+	var rock := Color(0.36, 0.39, 0.39)
+	var high_stone := Color(0.63, 0.66, 0.64)
+
+	var color := grass.lerp(dry_grass, clampf((height + 1.0) / 19.0, 0.0, 0.72))
+	if height > 13.0:
+		color = color.lerp(high_stone, clampf((height - 13.0) / 16.0, 0.0, 0.72))
+	if normal.y < 0.86:
+		color = color.lerp(rock, clampf((0.86 - normal.y) * 3.2, 0.0, 0.88))
+	return color
+
+func _create_water() -> void:
+	var water_mesh := PlaneMesh.new()
+	water_mesh.size = Vector2(world_size, world_size)
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.07, 0.24, 0.31, 0.76)
+	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water_material.metallic = 0.22
+	water_material.roughness = 0.18
+	water_mesh.material = water_material
+
+	var water := MeshInstance3D.new()
+	water.name = "GeneratedWaterPlane"
+	water.mesh = water_mesh
+	water.position.y = -3.8
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+
+func _create_forest() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 480165
+	var locations: Array[Vector3] = []
+	var scales: Array[float] = []
+	var tints: Array[Color] = []
+	var attempts := 0
+
+	while locations.size() < tree_count and attempts < tree_count * 18:
+		attempts += 1
+		var x := rng.randf_range(-world_size * 0.47, world_size * 0.47)
+		var z := rng.randf_range(-world_size * 0.47, world_size * 0.47)
+		if Vector2(x, z).length() < 17.0:
+			continue
+		if Vector2(x - 42.0, z + 52.0).length() < 12.0:
+			continue
+		var height := get_height(x, z)
+		if height < -0.8 or height > 27.0:
+			continue
+		var slope_x := absf(get_height(x + 2.0, z) - get_height(x - 2.0, z))
+		var slope_z := absf(get_height(x, z + 2.0) - get_height(x, z - 2.0))
+		if maxf(slope_x, slope_z) > 5.2:
+			continue
+		locations.append(Vector3(x, height, z))
+		scales.append(rng.randf_range(0.72, 1.34))
+		tints.append(Color(
+			rng.randf_range(0.72, 1.0),
+			rng.randf_range(0.84, 1.0),
+			rng.randf_range(0.70, 0.94)
+		))
+
+	if locations.is_empty():
+		return
+
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.14
+	trunk_mesh.bottom_radius = 0.25
+	trunk_mesh.height = 2.0
+	trunk_mesh.radial_segments = 7
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.25, 0.16, 0.095)
+	trunk_material.roughness = 0.98
+	trunk_mesh.material = trunk_material
+
+	var foliage_mesh := ConeMesh.new()
+	foliage_mesh.bottom_radius = 1.28
+	foliage_mesh.top_radius = 0.035
+	foliage_mesh.height = 3.5
+	foliage_mesh.radial_segments = 7
+	var foliage_material := StandardMaterial3D.new()
+	foliage_material.vertex_color_use_as_albedo = true
+	foliage_material.roughness = 0.9
+	foliage_mesh.material = foliage_material
+
+	var trunks := MultiMesh.new()
+	trunks.transform_format = MultiMesh.TRANSFORM_3D
+	trunks.mesh = trunk_mesh
+	trunks.instance_count = locations.size()
+
+	var crowns := MultiMesh.new()
+	crowns.transform_format = MultiMesh.TRANSFORM_3D
+	crowns.use_colors = true
+	crowns.mesh = foliage_mesh
+	crowns.instance_count = locations.size()
+
+	for i in range(locations.size()):
+		var location := locations[i]
+		var tree_scale := scales[i]
+		var scale_vector := Vector3(tree_scale, tree_scale, tree_scale)
+		trunks.set_instance_transform(i, Transform3D(
+			Basis().scaled(scale_vector),
+			Vector3(location.x, location.y + tree_scale * 0.95, location.z)
+		))
+		crowns.set_instance_transform(i, Transform3D(
+			Basis().scaled(scale_vector),
+			Vector3(location.x, location.y + tree_scale * 2.45, location.z)
+		))
+		crowns.set_instance_color(i, tints[i])
+
+	var trunk_node := MultiMeshInstance3D.new()
+	trunk_node.name = "InstancedTreeTrunks"
+	trunk_node.multimesh = trunks
+	add_child(trunk_node)
+
+	var crown_node := MultiMeshInstance3D.new()
+	crown_node.name = "InstancedTreeCrowns"
+	crown_node.multimesh = crowns
+	add_child(crown_node)
+
+func _create_rocks() -> void:
+	if rock_count <= 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 731992
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 0.75
+	rock_mesh.height = 1.15
+	rock_mesh.radial_segments = 8
+	rock_mesh.rings = 5
+	var rock_material := StandardMaterial3D.new()
+	rock_material.albedo_color = Color(0.36, 0.39, 0.38)
+	rock_material.roughness = 0.94
+	rock_mesh.material = rock_material
+
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = rock_mesh
+	var positions: Array[Vector3] = []
+	var scales: Array[Vector3] = []
+	var attempts := 0
+	while positions.size() < rock_count and attempts < rock_count * 12:
+		attempts += 1
+		var x := rng.randf_range(-world_size * 0.46, world_size * 0.46)
+		var z := rng.randf_range(-world_size * 0.46, world_size * 0.46)
+		if Vector2(x, z).length() < 13.0:
+			continue
+		var height := get_height(x, z)
+		if height < -1.2:
+			continue
+		positions.append(Vector3(x, height + 0.22, z))
+		scales.append(Vector3(
+			rng.randf_range(0.55, 1.5),
+			rng.randf_range(0.45, 1.0),
+			rng.randf_range(0.55, 1.35)
+		))
+	instances.instance_count = positions.size()
+	for i in range(positions.size()):
+		instances.set_instance_transform(i, Transform3D(Basis().scaled(scales[i]), positions[i]))
+
+	var rock_node := MultiMeshInstance3D.new()
+	rock_node.name = "InstancedProceduralRocks"
+	rock_node.multimesh = instances
+	add_child(rock_node)
+
+func spawn_rift_anchor(world_position: Vector3) -> Node3D:
+	var anchor = RiftAnchorScript.new()
+	anchor.name = "RiftAnchor"
+	add_child(anchor)
+	anchor.global_position = world_position
+	return anchor
