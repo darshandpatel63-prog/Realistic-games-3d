@@ -56,6 +56,10 @@ interact={
 "deadzone": 0.2,
 "events": [Object(InputEventKey, "physical_keycode": 69)]
 }
+toggle_camera={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 86)]
+}
 sprint={
 "deadzone": 0.2,
 "events": [Object(InputEventKey, "physical_keycode": 4194325)]
