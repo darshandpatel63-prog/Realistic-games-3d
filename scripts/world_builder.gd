@@ -15,6 +15,7 @@ var _ridge_noise: FastNoiseLite
 var _climate_noise: FastNoiseLite
 var _world_streamer: Node3D
 var _foliage_material: ShaderMaterial
+var _collected_resource_ids: Dictionary = {}
 
 func build_world() -> void:
 	_configure_noise()
@@ -34,6 +35,79 @@ func get_loaded_chunk_count() -> int:
 	if is_instance_valid(_world_streamer):
 		return int(_world_streamer.call("get_loaded_chunk_count"))
 	return 0
+
+
+func get_chunk_resource_spawns(coordinate: Vector2i) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var chunk_seed := world_seed + coordinate.x * 73856093 + coordinate.y * 19349663
+	rng.seed = int(abs(chunk_seed))
+	var target_count := rng.randi_range(1, 3)
+	var origin_x := float(coordinate.x) * 64.0
+	var origin_z := float(coordinate.y) * 64.0
+	var attempts := 0
+	var candidate_index := 0
+
+	while spawns.size() < target_count and attempts < target_count * 16:
+		attempts += 1
+		var local_x := rng.randf_range(5.0, 59.0)
+		var local_z := rng.randf_range(5.0, 59.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		var resource_id := "%d:%d:%d" % [coordinate.x, coordinate.y, candidate_index]
+		candidate_index += 1
+		if is_resource_collected(resource_id):
+			continue
+
+		if Vector2(world_x, world_z).length() < 19.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 11.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		if height < -0.7 or height > 42.0:
+			continue
+		var slope_x := absf(get_height(world_x + 1.5, world_z) - get_height(world_x - 1.5, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 1.5) - get_height(world_x, world_z - 1.5))
+		if maxf(slope_x, slope_z) > 6.5:
+			continue
+
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		var roll := rng.randf()
+		var resource_kind := "iron_ore"
+		var display_name := "Iron Ore"
+		var amount := rng.randi_range(1, 3)
+		if height > 17.0 or temperature < 10.0:
+			resource_kind = "quartz"
+			display_name = "Quartz"
+			amount = rng.randi_range(1, 2)
+		elif roll > 0.88:
+			resource_kind = "lumen_crystal"
+			display_name = "Lumen Crystal"
+			amount = 1
+		elif roll > 0.64:
+			resource_kind = "quartz"
+			display_name = "Quartz"
+			amount = rng.randi_range(1, 2)
+
+		spawns.append({
+			"id": resource_id,
+			"kind": resource_kind,
+			"label": display_name,
+			"amount": amount,
+			"local_position": Vector3(local_x, height, local_z)
+		})
+
+	return spawns
+
+
+func mark_resource_collected(resource_id: String) -> void:
+	if not resource_id.is_empty():
+		_collected_resource_ids[resource_id] = true
+
+
+func is_resource_collected(resource_id: String) -> bool:
+	return _collected_resource_ids.has(resource_id)
 
 func _configure_noise() -> void:
 	_height_noise = FastNoiseLite.new()
