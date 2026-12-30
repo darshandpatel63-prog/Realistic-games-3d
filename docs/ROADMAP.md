@@ -47,7 +47,10 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] In-game HUD clock and current weather status.
 - [x] Weather-driven wind strength updates rain direction and procedural tree-crown sway.
 - [x] Deterministic regional climate noise, altitude cooling, day/night and weather temperature modifiers, and Frost/Cold/Temperate/Warm/Hot zones.
-- [ ] Procedural foliage variation, rocks, minerals, and collectible resource nodes across streamed chunks.
+- [x] Seeded iron ore, quartz, and rare lumen crystal nodes generated inside 64m streamed terrain chunks.
+- [x] Interact to collect minerals into a session resource pouch, with live HUD totals.
+- [x] Keep collected node IDs in the active world session so chunk unload/reload does not recreate collected nodes.
+- [ ] Move the existing tree and rock placement into chunk-scoped streaming and add biome-driven foliage variety.
 - [ ] Ambient wildlife and environmental audio generated or authored without imported 3D models.
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
