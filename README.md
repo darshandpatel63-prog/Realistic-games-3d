@@ -55,7 +55,7 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, View, LOOK-, and LOOK+ controls. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and species-compatible food detection. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, View, LOOK-, and LOOK+ controls. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
 ## Manual multi-platform builds
 

@@ -132,10 +132,10 @@ func notify_companion_command(creature_name: String, following: bool) -> void:
 		_hud.call("show_message", "COMPANION %s  /  %s" % [creature_name.to_upper(), command_status])
 
 
-func notify_companion_trained(creature_name: String, level: int, quartz_cost: int, follow_speed: float, food_range: float) -> void:
+func notify_companion_trained(creature_name: String, level: int, quartz_cost: int, follow_speed: float, follow_distance: float) -> void:
 	if is_instance_valid(_hud):
 		_hud.call("set_creature_status", "COMPANION  /  %s  /  TRAIL TRAINING %d OF 2" % [creature_name.to_upper(), level])
-		_hud.call("show_message", "%s TRAINING RANK %d  /  FOLLOW %.2f  /  FOOD SENSE %.0fM" % [creature_name.to_upper(), level, follow_speed, food_range])
+		_hud.call("show_message", "%s TRAINING RANK %d  /  FOLLOW %.2f  /  TRAIL GAP %.2fM" % [creature_name.to_upper(), level, follow_speed, follow_distance])
 
 
 func notify_companion_training_need(creature_name: String, quartz_cost: int) -> void:

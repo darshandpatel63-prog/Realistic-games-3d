@@ -160,8 +160,8 @@ func get_companion_follow_speed() -> float:
 	return 2.5 + float(_training_level) * 0.55
 
 
-func get_food_detection_range() -> float:
-	return 24.0 + float(_training_level) * 4.0
+func get_companion_follow_distance() -> float:
+	return 2.35 - float(_training_level) * 0.35
 
 
 func get_training_label() -> String:
@@ -486,7 +486,7 @@ func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3
 
 	var desired := player_local
 	if distance > 0.01:
-		desired -= to_player.normalized() * 2.35
+		desired -= to_player.normalized() * get_companion_follow_distance()
 	_roam_target = _clamp_local_position(desired)
 	_state = Behavior.FOLLOW
 	var direction := Vector3(_roam_target.x - position.x, 0.0, _roam_target.z - position.z)
@@ -507,7 +507,7 @@ func _try_find_food(chunk: Node3D) -> bool:
 			"find_nearest_food",
 			_species_id,
 			global_position,
-			get_food_detection_range()
+			24.0
 		)
 		if is_instance_valid(food_source):
 			_food_target = food_source as Node3D
