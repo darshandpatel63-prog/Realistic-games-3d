@@ -29,6 +29,8 @@ var _state_timer := 2.0
 var _food_target: Node3D
 var _hunger := 0.42
 var _food_search_timer := 4.0
+var _health := 3.0
+var _is_dead := false
 var _clock := 0.0
 var _gait_phase := 0.0
 var _body_root: Node3D
@@ -114,6 +116,25 @@ func get_interaction_range() -> float:
 	return _observation_range
 
 
+func is_available_prey() -> bool:
+	return not _is_dead and _health > 0.0 and is_inside_tree()
+
+
+func receive_predator_attack(predator_world_position: Vector3, damage: float = 1.0) -> void:
+	if _is_dead or damage <= 0.0:
+		return
+	_health = maxf(_health - damage, 0.0)
+	if _health <= 0.0:
+		_is_dead = true
+		remove_from_group("interactable")
+		if is_instance_valid(_body_root):
+			_body_root.visible = false
+		queue_free()
+		return
+	_food_target = null
+	_set_flee_target(predator_world_position, _rng.randf_range(12.0, 16.0))
+
+
 func interact(actor: Node) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_world):
 		return
@@ -127,6 +148,8 @@ func interact(actor: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_dead:
+		return
 	_clock += delta
 	_update_behavior(delta)
 	_update_animation(delta)
