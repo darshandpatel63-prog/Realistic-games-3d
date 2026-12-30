@@ -60,6 +60,14 @@ toggle_camera={
 "deadzone": 0.2,
 "events": [Object(InputEventKey, "physical_keycode": 86)]
 }
+look_sensitivity_down={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 91)]
+}
+look_sensitivity_up={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 93)]
+}
 sprint={
 "deadzone": 0.2,
 "events": [Object(InputEventKey, "physical_keycode": 4194325)]
