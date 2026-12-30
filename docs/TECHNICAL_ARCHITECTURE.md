@@ -280,7 +280,7 @@ The world save owns placed structure records; the player save owns the selected 
 - `EnvironmentController.get_solar_generation_factor()` exposes the current daylight curve multiplied by the live weather sunlight factor and cloud transmission. Solar power therefore falls to zero at night and is reduced by overcast, rain, and storms using the same state that drives the world lighting.
 - `WorldBuilder` owns the base battery and distribution state. The solar array charges a 180-unit battery at a bounded rate of 0.64 energy units per second at full clear-sky output. The starter buffer is 18 units; old world saves without power keys migrate to that safe starting amount.
 - The Power Distribution Board toggles base loads without stopping solar charging. Power energy and grid state are included in world save data and clamped during restore.
-- The first consumer is the Grain Mill. A batch requires two Wheat and six stored power units. Power and ingredients are validated before the batch is completed; grid-off or low-energy attempts do not remove Wheat.
+- Initial consumers are the Grain Mill and Field Fabricator. A mill batch requires two Wheat and six stored power units; fabricating one Precision Component requires two Iron Ore, two Quartz, and ten power. Power and ingredients are validated before each batch is completed; grid-off, reserved-load, or low-energy attempts do not remove ingredients.
 - The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. More consumers, automation queues, and generator/battery upgrades remain planned follow-up work.
 
 ## Power load management and precision fabrication

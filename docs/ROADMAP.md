@@ -301,7 +301,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Persist the water utility tier and preserve existing stored water/irrigation state on upgrade.
 - [x] Add source smoke coverage for transfers, weight capacity, save/load, legacy defaults, and utility upgrades.
 - [ ] Run the new and existing storage/irrigation smoke tests in Godot 4.8 and validate starter-base station spacing on Android.
-- [ ] Add power generation/distribution, storage upgrades, automated production chains, and utility links to player-built structures.
+- [x] Add solar power generation, battery storage, global distribution switching, load priority, and the first powered production/fabrication stations.
+- [ ] Add storage upgrades, production queues/automation, and utility links to player-built structures.
 
 
 ## Phase 07 add-on — Power load management and fabrication

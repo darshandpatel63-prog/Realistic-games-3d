@@ -2027,7 +2027,7 @@ func _create_power_infrastructure() -> void:
 	add_child(fabricator)
 
 
-func _create_base_storage_stations() -> void
+func _create_base_storage_stations() -> void:
 	var chest := BaseStorageChestScript.new()
 	chest.name = "FrontierBaseStorageChest"
 	chest.position = Vector3(13.2, get_height(13.2, -7.2), -7.2)
