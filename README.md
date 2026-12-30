@@ -24,7 +24,7 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
-- A first code-generated Mossback herbivore with deterministic habitat spawns, procedural quadruped animation, roaming, player-aware fleeing, and observe-based Field Notes species discovery.
+- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct procedural body plans, deterministic habitats, roaming/fleeing, small herd alarm response, and Field Notes discovery.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
@@ -54,15 +54,9 @@ This is a foundation, not a claim that the full multi-planet game is already com
 
 On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and LOOK+ controls. Drag on the right side of the screen to look around.
 
-## Headless creature smoke test
+## Creature ecology validation
 
-With the standard Godot 4.8 executable available, run:
-
-```sh
-godot --headless --path . --script res://tests/creature_ecology_smoke.gd
-```
-
-The script checks deterministic creature habitat generation, protected spawn areas, Mossback registration, the observation interaction range, one-time Field Notes discovery, and the player-proximity flee response. A successful run exits with code 0; failures exit non-zero. This command has been added to the project but has not yet been executed in this environment.
+The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic Mossback/Ridgehorn habitat generation, protected clearings, group size and spacing, species-specific observation range, separate Field Notes records, and herd alarm propagation. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 
@@ -82,6 +76,6 @@ The script checks deterministic creature habitat generation, protected spawn are
 
 ## Status
 
-**Prototype stage — Phase 05 started / one observable, roaming herbivore species added to the living world.**
+**Prototype stage — Phase 05 expanded / two observable herbivore species and chunk-local herd alarms added in source; runtime acceptance pending.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
