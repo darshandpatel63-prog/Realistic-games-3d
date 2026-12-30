@@ -41,8 +41,9 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Sprint | Shift |
 | Jump | Space |
 | Interact | E |
+| Switch first/third person | V |
 
-On Android, use the on-screen virtual joystick, Jump, Run, and Use controls. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, and View controls. Drag on the right side of the screen to look around.
 
 ## Development principles
 
