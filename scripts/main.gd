@@ -3,9 +3,12 @@ extends Node3D
 const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 const GameHUDScript = preload("res://scripts/game_hud.gd")
+const EnvironmentControllerScript = preload("res://scripts/environment_controller.gd")
 
 func _ready() -> void:
-	_build_atmosphere()
+	var environment_controller = EnvironmentControllerScript.new()
+	environment_controller.name = "LivingEnvironment"
+	add_child(environment_controller)
 
 	var world = WorldBuilderScript.new()
 	world.name = "ProceduralFrontier"
@@ -20,11 +23,14 @@ func _ready() -> void:
 	add_child(player)
 	player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
 	world.set_streaming_target(player)
+	environment_controller.set_follow_target(player)
 
 	var hud = GameHUDScript.new()
 	hud.name = "GameHUD"
 	add_child(hud)
 	player.set_hud(hud)
+	environment_controller.environment_status_changed.connect(hud.set_environment_status)
+	hud.set_environment_status(environment_controller.get_status_text())
 
 	hud.movement_changed.connect(player.set_mobile_movement)
 	hud.jump_requested.connect(player.request_jump)
@@ -36,39 +42,6 @@ func _ready() -> void:
 	anchor.activated.connect(_on_rift_activated.bind(hud))
 	hud.set_objective("OBJECTIVE 01  /  Find and activate the Rift Anchor")
 	hud.show_message("FRONTIER SECTOR 01  —  Welcome, explorer")
-
-func _build_atmosphere() -> void:
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-
-	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.12, 0.25, 0.40)
-	sky_material.sky_horizon_color = Color(0.69, 0.76, 0.78)
-	sky_material.ground_bottom_color = Color(0.12, 0.15, 0.13)
-	sky_material.ground_horizon_color = Color(0.48, 0.55, 0.52)
-	sky_material.sun_angle_max = 18.0
-	sky.sky_material = sky_material
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.66, 0.74, 0.77)
-	environment.fog_density = 0.0028
-
-	var world_environment := WorldEnvironment.new()
-	world_environment.environment = environment
-	add_child(world_environment)
-
-	var sun := DirectionalLight3D.new()
-	sun.name = "ProceduralSun"
-	sun.rotation_degrees = Vector3(-42.0, -28.0, 0.0)
-	sun.light_color = Color(1.0, 0.91, 0.77)
-	sun.light_energy = 1.25
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 150.0
-	add_child(sun)
 
 func _on_rift_activated(hud: Node) -> void:
 	hud.set_objective("OBJECTIVE COMPLETE  /  The Rift Anchor is online")
