@@ -19,6 +19,7 @@ The first vertical slice is a small frontier region containing:
 - Code-generated pine/broadleaf forests and rocks generated per streamed chunk with deterministic biome/climate variation and MultiMesh batching.
 - Seeded iron ore, quartz, and rare lumen crystal nodes generated inside streamed terrain chunks, collectible with the existing interact action.
 - A resource pouch with live HUD totals; collected node IDs and inventory persist across app restarts in the local save.
+- A base solar array charges a 180-unit battery according to the existing day/night and weather systems. A distribution board can switch the grid, the HUD reports charge/generation, and the Grain Mill consumes six stored power units per batch; failed or unpowered milling leaves Wheat untouched. The 18-unit starter battery buffer and grid state persist in the local world save.
 - A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
 - Procedural moving clouds plus scheduled clear, overcast, rain, and storm weather.
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
@@ -61,6 +62,8 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Switch base storage Store / Take | At Mode Switch |
 | Transfer one selected resource | At Base Storage Chest |
 | Upgrade rainwater capacity | At Water Utility Station |
+| Inspect solar generation and battery | At Solar Array / Battery |
+| Switch base power distribution | At Power Distribution Board |
 | Eat available food (cooked plant meals first) | F |
 | Drink clean water | G |
 | Save game | F5 |
@@ -68,7 +71,7 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, BUILD, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. BUILD places the current snapped construction piece and automatically advances to the next blueprint after a successful placement. Use continues to handle mining, fishing, workbench upgrades/repairs, cooking, farming, and pantry stations. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, BUILD, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. BUILD places the current snapped construction piece and automatically advances to the next blueprint after a successful placement. Use continues to handle mining, fishing, workbench upgrades/repairs, cooking, farming, pantry stations, and the new power infrastructure. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
 ## Save slots, Continue, and New Expedition
 

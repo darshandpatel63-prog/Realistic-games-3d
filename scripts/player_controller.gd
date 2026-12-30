@@ -21,6 +21,7 @@ const ARMOR_SLOT_PROTECTION := {
 	"boots": [0.04, 0.06, 0.08]
 }
 const BUILD_PIECE_ORDER := ["foundation", "wall", "roof", "pillar"]
+const MILLING_POWER_COST := 6.0
 const BUILD_PIECE_LABELS := {
 	"foundation": "FOUNDATION",
 	"wall": "WALL",
@@ -1066,10 +1067,15 @@ func mill_wheat_flour() -> bool:
 	if get_resource_count("wheat_food") < 2:
 		notify_farm_message("STONE MILL NEEDS 2 WHEAT")
 		return false
+	if not is_instance_valid(_world_source) or not _world_source.has_method("consume_base_power"):
+		notify_power_message("GRAIN MILL NEEDS A CONNECTED BASE POWER GRID")
+		return false
+	if not bool(_world_source.call("consume_base_power", MILLING_POWER_COST, self)):
+		return false
 	if not consume_resource("wheat_food", 2):
 		return false
 	notify_resource_collected("wheat_flour", "Wheat Flour", 1)
-	notify_farm_message("WHEAT GROUND INTO FLOUR  /  READY FOR FLATBREAD")
+	notify_farm_message("POWERED MILL  /  WHEAT GROUND INTO FLOUR")
 	return true
 
 
@@ -1424,6 +1430,16 @@ func transfer_selected_base_storage_resource() -> bool:
 
 func notify_base_storage_message(message: String) -> void:
 	_notify_base_storage_message(message)
+
+
+func toggle_power_network() -> void:
+	if is_instance_valid(_world_source) and _world_source.has_method("toggle_power_network"):
+		_world_source.call("toggle_power_network", self)
+
+
+func notify_power_message(message: String) -> void:
+	if is_instance_valid(_hud) and _hud.has_method("show_message"):
+		_hud.call("show_message", message)
 
 
 func _notify_base_storage_message(message: String) -> void:

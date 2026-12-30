@@ -22,6 +22,7 @@ var _environment_label: Label
 var _inventory_label: Label
 var _creature_label: Label
 var _survival_label: Label
+var _power_label: Label
 var _mobile_controls: Node
 var _message_timer := 0.0
 
@@ -100,6 +101,14 @@ func _build_hud() -> void:
 	_survival_label.add_theme_color_override("font_color", Color(0.82, 0.83, 0.68))
 	root.add_child(_survival_label)
 
+	_power_label = Label.new()
+	_power_label.position = Vector2(29.0, 187.0)
+	_power_label.size = Vector2(620.0, 22.0)
+	_power_label.add_theme_font_size_override("font_size", 11)
+	_power_label.add_theme_color_override("font_color", Color(0.62, 0.82, 0.88))
+	_power_label.text = "POWER GRID  /  STARTING BATTERY"
+	root.add_child(_power_label)
+
 	var crosshair := Label.new()
 	crosshair.text = "+"
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -158,6 +167,11 @@ func set_creature_status(value: String) -> void:
 func set_survival_status(value: String) -> void:
 	if is_instance_valid(_survival_label):
 		_survival_label.text = value
+
+
+func set_power_status(value: String) -> void:
+	if is_instance_valid(_power_label):
+		_power_label.text = value
 
 
 func set_environment_status(value: String) -> void:

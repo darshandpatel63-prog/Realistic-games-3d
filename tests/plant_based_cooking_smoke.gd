@@ -1,6 +1,7 @@
 extends SceneTree
 
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
+const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const GrainMillScript = preload("res://scripts/grain_mill.gd")
 const KitchenRecipeBoardScript = preload("res://scripts/kitchen_recipe_board.gd")
 const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
@@ -14,8 +15,12 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var mill_world = WorldBuilderScript.new()
+	root.add_child(mill_world)
 	var mill_player = PlayerControllerScript.new()
 	root.add_child(mill_player)
+	mill_player.set_world_source(mill_world)
+	var power_before_milling := float(mill_world.call("get_power_battery_energy"))
 	mill_player.call("load_persistent_state", {
 		"resource_inventory": {"wheat_food": 2, "clean_water": 1},
 		"survival_vitals": {"hunger": 35.0, "hydration": 70.0}
@@ -25,6 +30,7 @@ func _run() -> void:
 	mill.call("interact", mill_player)
 	_check(int(mill_player.call("get_resource_count", "wheat_food")) == 0, "Stone Mill consumes two harvested wheat")
 	_check(int(mill_player.call("get_resource_count", "wheat_flour")) == 1, "Stone Mill creates one wheat flour")
+	_check(is_equal_approx(float(mill_world.call("get_power_battery_energy")), power_before_milling - 6.0), "Stone Mill consumes six stored power units per batch")
 	_check(mill.is_in_group("interactable"), "Grain Mill uses the shared interaction group")
 
 	var campfire = CookingCampfireScript.new()

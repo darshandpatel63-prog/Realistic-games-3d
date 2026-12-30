@@ -106,6 +106,8 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 	add_child(hud)
 	player.set_hud(hud)
 	_save_manager.call("configure", world, player, hud, slot_id)
+	world.power_status_changed.connect(hud.set_power_status)
+	hud.set_power_status(world.get_power_system_status())
 	hud.save_requested.connect(func(): _save_manager.call("save_game", true))
 	hud.eat_requested.connect(player.eat_ration)
 	hud.drink_requested.connect(player.drink_water)

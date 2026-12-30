@@ -130,6 +130,12 @@ func get_rain_strength() -> float:
 	return _rain_strength
 
 
+func get_solar_generation_factor() -> float:
+	var daylight := _smooth_range(-0.16, 0.22, sin(_time_of_day * TAU))
+	var cloud_transmission := lerpf(1.0, 0.48, _cloud_amount)
+	return clampf(daylight * _sunlight_factor * cloud_transmission, 0.0, 1.0)
+
+
 func get_status_text() -> String:
 	var total_minutes := int(floor(_time_of_day * 1440.0))
 	var hour := int(total_minutes / 60) % 24

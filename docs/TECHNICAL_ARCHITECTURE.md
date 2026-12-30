@@ -275,6 +275,14 @@ Player construction uses a two-metre X/Z grid. `PlayerController` stores the sel
 The world save owns placed structure records; the player save owns the selected blueprint. During world initialization, saved records are restored after terrain configuration, so each piece uses the deterministic terrain height for its grid cell. Missing building data in older world saves defaults to an empty base. Construction is bounded to 120 pieces in the current foundation slice. Storage, production, utilities, and NPC civilization systems are intentionally separate follow-up slices.
 
 
+## Base power generation and distribution
+
+- `EnvironmentController.get_solar_generation_factor()` exposes the current daylight curve multiplied by the live weather sunlight factor and cloud transmission. Solar power therefore falls to zero at night and is reduced by overcast, rain, and storms using the same state that drives the world lighting.
+- `WorldBuilder` owns the base battery and distribution state. The solar array charges a 180-unit battery at a bounded rate of 0.64 energy units per second at full clear-sky output. The starter buffer is 18 units; old world saves without power keys migrate to that safe starting amount.
+- The Power Distribution Board toggles base loads without stopping solar charging. Power energy and grid state are included in world save data and clamped during restore.
+- The first consumer is the Grain Mill. A batch requires two Wheat and six stored power units. Power and ingredients are validated before the batch is completed; grid-off or low-energy attempts do not remove Wheat.
+- The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. More consumers, automation queues, and generator/battery upgrades remain planned follow-up work.
+
 ## Base storage and water utilities
 
 The world save owns `base_storage_inventory`, a weighted 120-unit store separate from the player's carried resource dictionary and the portable food pantry. The Resource Manifest and Store/Take switch update player selection state, while the Base Storage Chest delegates one-item transfers to `WorldBuilder.transfer_base_storage_resource()`. Deposits require a matching carried stack and enough capacity before the stack is removed; withdrawals add the item to the player before decrementing the world store. Only resource IDs from the explicit storage allowlist are accepted. Restore clamps every item to the remaining weighted capacity.

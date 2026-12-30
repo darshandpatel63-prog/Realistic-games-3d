@@ -1,5 +1,7 @@
 extends Node3D
 
+signal power_status_changed(status: String)
+
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
@@ -21,6 +23,9 @@ const BaseStorageChestScript = preload("res://scripts/base_storage_chest.gd")
 const BaseStorageManifestScript = preload("res://scripts/base_storage_manifest.gd")
 const BaseStorageModeSwitchScript = preload("res://scripts/base_storage_mode_switch.gd")
 const WaterUtilityStationScript = preload("res://scripts/water_utility_station.gd")
+const SolarGeneratorScript = preload("res://scripts/solar_generator.gd")
+const PowerBatteryScript = preload("res://scripts/power_battery.gd")
+const PowerDistributionBoardScript = preload("res://scripts/power_distribution_board.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
 const BASE_STORAGE_RESOURCE_ORDER := [
@@ -101,6 +106,10 @@ const CROP_DEFINITIONS := {
 
 const RAINWATER_SECONDS_PER_UNIT := 34.0
 const AUTO_IRRIGATION_INTERVAL := 22.0
+const BASE_POWER_BATTERY_CAPACITY := 180.0
+const BASE_POWER_STARTING_CHARGE := 18.0
+const SOLAR_GENERATION_RATE := 0.64
+const MILLING_POWER_COST := 6.0
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -137,10 +146,15 @@ var _survival_shelter_center := Vector3.ZERO
 var _has_survival_shelter := false
 var _placed_building_records: Array[Dictionary] = []
 var _base_storage_inventory: Dictionary = {}
+var _power_battery_energy := BASE_POWER_STARTING_CHARGE
+var _power_network_enabled := true
+var _power_status_elapsed := 0.0
 
 func _process(delta: float) -> void:
-	_season_elapsed_seconds += maxf(delta, 0.0)
+	var safe_delta := maxf(delta, 0.0)
+	_season_elapsed_seconds += safe_delta
 	_normalize_season_clock()
+	_update_base_power(safe_delta)
 
 
 func _normalize_season_clock() -> void:
@@ -244,6 +258,7 @@ func build_world() -> void:
 	_create_compost_bin()
 	_create_base_storage_stations()
 	_create_water_utility_station()
+	_create_power_infrastructure()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -1062,6 +1077,8 @@ func get_persistent_state() -> Dictionary:
 		"rainwater_capacity_tier": _rainwater_capacity_tier,
 		"rainwater_collection_progress": _rainwater_collection_progress,
 		"base_storage_inventory": _base_storage_inventory.duplicate(true),
+		"base_power_battery_energy": _power_battery_energy,
+		"base_power_network_enabled": _power_network_enabled,
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1092,6 +1109,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 				_base_storage_inventory[resource_kind] = accepted_amount
 				remaining_storage -= accepted_amount * item_weight
 	_rainwater_capacity_tier = clampi(int(state.get("rainwater_capacity_tier", 1)), 1, 2)
+	_power_battery_energy = clampf(float(state.get("base_power_battery_energy", BASE_POWER_STARTING_CHARGE)), 0.0, BASE_POWER_BATTERY_CAPACITY)
+	_power_network_enabled = bool(state.get("base_power_network_enabled", true))
+	_power_status_elapsed = 0.0
 	_placed_building_records.clear()
 	var building_value = state.get("placed_buildings", [])
 	if building_value is Array:
@@ -1287,6 +1307,69 @@ func get_base_storage_available_units() -> int:
 
 func get_base_storage_status() -> String:
 	return "BASE STORAGE  %d/%d UNITS" % [get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS]
+
+
+func get_power_battery_capacity() -> int:
+	return int(BASE_POWER_BATTERY_CAPACITY)
+
+
+func get_power_battery_energy() -> float:
+	return _power_battery_energy
+
+
+func is_power_network_enabled() -> bool:
+	return _power_network_enabled
+
+
+func get_solar_generation_factor() -> float:
+	if not is_instance_valid(_environment_source) or not _environment_source.has_method("get_solar_generation_factor"):
+		return 0.0
+	return clampf(float(_environment_source.call("get_solar_generation_factor")), 0.0, 1.0)
+
+
+func get_power_system_status() -> String:
+	var grid_state := "ON" if _power_network_enabled else "OFF"
+	return "POWER GRID %s  |  BATTERY %d/%d  |  SOLAR %d%%" % [grid_state, roundi(_power_battery_energy), get_power_battery_capacity(), roundi(get_solar_generation_factor() * 100.0)]
+
+
+func _update_base_power(delta: float) -> void:
+	var safe_delta := maxf(delta, 0.0)
+	if safe_delta > 0.0:
+		var solar_factor := get_solar_generation_factor()
+		if solar_factor > 0.0 and _power_battery_energy < BASE_POWER_BATTERY_CAPACITY:
+			_power_battery_energy = minf(BASE_POWER_BATTERY_CAPACITY, _power_battery_energy + SOLAR_GENERATION_RATE * solar_factor * safe_delta)
+		_power_status_elapsed += safe_delta
+		if _power_status_elapsed >= 1.0:
+			_power_status_elapsed = fposmod(_power_status_elapsed, 1.0)
+			power_status_changed.emit(get_power_system_status())
+
+
+func consume_base_power(amount: float, actor: Node = null) -> bool:
+	var safe_amount := maxf(amount, 0.0)
+	if safe_amount <= 0.0:
+		return false
+	if not _power_network_enabled:
+		_notify_power_actor(actor, "POWER GRID OFF  /  ENABLE IT AT THE DISTRIBUTION BOARD")
+		return false
+	if _power_battery_energy + 0.0001 < safe_amount:
+		_notify_power_actor(actor, "POWER LOW  /  WAIT FOR SOLAR CHARGING")
+		return false
+	_power_battery_energy = maxf(_power_battery_energy - safe_amount, 0.0)
+	power_status_changed.emit(get_power_system_status())
+	return true
+
+
+func toggle_power_network(actor: Node = null) -> bool:
+	_power_network_enabled = not _power_network_enabled
+	var message := "BASE POWER DISTRIBUTION ON" if _power_network_enabled else "BASE POWER DISTRIBUTION OFF"
+	_notify_power_actor(actor, message)
+	power_status_changed.emit(get_power_system_status())
+	return _power_network_enabled
+
+
+func _notify_power_actor(actor: Node, message: String) -> void:
+	if is_instance_valid(actor) and actor.has_method("notify_power_message"):
+		actor.call("notify_power_message", message)
 
 
 func transfer_base_storage_resource(actor: Node, resource_kind: String, transfer_mode: String) -> bool:
@@ -1866,6 +1949,24 @@ func _add_shelter_box(
 	collision.rotation = part_rotation
 	collision_body.add_child(collision)
 
+
+
+func _create_power_infrastructure() -> void:
+	var solar_generator := SolarGeneratorScript.new()
+	solar_generator.name = "FrontierSolarGenerator"
+	solar_generator.position = Vector3(-27.0, get_height(-27.0, -18.0), -18.0)
+	solar_generator.call("configure", self)
+	add_child(solar_generator)
+	var battery := PowerBatteryScript.new()
+	battery.name = "FrontierPowerBattery"
+	battery.position = Vector3(-21.0, get_height(-21.0, -18.0), -18.0)
+	battery.call("configure", self)
+	add_child(battery)
+	var distribution_board := PowerDistributionBoardScript.new()
+	distribution_board.name = "FrontierPowerDistributionBoard"
+	distribution_board.position = Vector3(-15.5, get_height(-15.5, -18.0), -18.0)
+	distribution_board.call("configure", self)
+	add_child(distribution_board)
 
 
 func _create_base_storage_stations() -> void:

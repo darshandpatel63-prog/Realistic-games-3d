@@ -11,7 +11,7 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
-	return "Grind 2 Wheat into 1 Wheat Flour"
+	return "Powered Mill  /  2 Wheat + 6 Stored Power → 1 Wheat Flour"
 
 
 func interact(actor: Node) -> void:
