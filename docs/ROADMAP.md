@@ -179,3 +179,12 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add vegetables to survival nutrition and prioritise plant-based food when using the shared FOOD action.
 - [x] Keep fishing and cooking optional; no hunting or meat consumption is required to survive.
 - [ ] Validate crop visuals, save/load and interaction on Godot 4.8 and Android.
+
+
+## Phase — Orchard and renewable fruit
+- [x] Generate deterministic fruit-tree candidates in suitable temperate and warm, moist terrain.
+- [x] Add code-generated apple, plum, and golden-citrus tree visuals without imported models.
+- [x] Stream fruit trees with their owning terrain chunks and clean them up on chunk unload.
+- [x] Harvest two servings of fruit per interaction and regrow after seven minutes using persistent renewable-source cooldowns.
+- [x] Add fruit to saved inventory and survival nutrition; keep it in the plant-food priority path.
+- [ ] Validate seasonal visuals, harvest cooldown and chunk reload in Godot 4.8 on Android.

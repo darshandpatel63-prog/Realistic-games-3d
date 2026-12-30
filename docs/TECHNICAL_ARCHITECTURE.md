@@ -184,3 +184,10 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - Plot state is owned by WorldBuilder and persisted as validated plot IDs with Unix planting/watering timestamps. Growth takes four minutes after watering and continues while the app is closed.
 - A crop consumes one starter/recovered seed and one clean-water portion, then harvest returns two vegetable servings and one seed.
 - The FOOD action prioritises vegetables and gathered berries before ration and cooked fish. Hunting, fishing, and meat are optional activities, not survival gates. No dietary identity question or forced choice is presented.
+
+
+## Orchard and renewable fruit
+- `WorldBuilder` deterministically proposes at most one harvestable fruit tree per suitable chunk from the world seed, regional temperature, moisture, elevation, slope, and protected-area checks.
+- `WorldStreamer` owns the fruit-tree actors under their terrain chunk. Trees, trunks, canopies, branches, and fruit meshes are generated in GDScript; no external models are required.
+- Regional temperature selects Red Apple, Wild Plum, or Golden Citrus. Harvest grants two generic orchard-fruit servings; one stable renewable-source ID uses the shared seven-minute cooldown store and is persisted with world state.
+- Orchard fruit restores hunger and is prioritised with vegetables and berries before ration or fish. Hunting and meat remain optional.

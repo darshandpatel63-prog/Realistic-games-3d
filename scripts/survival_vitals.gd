@@ -82,6 +82,13 @@ func consume_ration() -> bool:
 	return true
 
 
+func consume_orchard_fruit() -> bool:
+	if _hunger >= 99.0:
+		return false
+	_hunger = minf(_hunger + 34.0, MAX_STAT)
+	return true
+
+
 func consume_foraged_food() -> bool:
 	if _hunger >= 99.0:
 		return false

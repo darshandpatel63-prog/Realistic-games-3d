@@ -125,7 +125,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water", "crop_seed"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -473,6 +473,16 @@ func eat_ration() -> void:
 			_hud.call("show_message", "FRESH VEGETABLES EATEN  /  HUNGER +40")
 		_update_survival_hud(true)
 		return
+	if get_resource_count("orchard_fruit") > 0:
+		if not _survival_vitals.consume_orchard_fruit():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("orchard_fruit", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "FRESH FRUIT EATEN  /  HUNGER +34")
+		_update_survival_hud(true)
+		return
 	if get_resource_count("wild_food") > 0:
 		if not _survival_vitals.consume_foraged_food():
 			if is_instance_valid(_hud):
@@ -628,9 +638,10 @@ func _format_resource_inventory() -> String:
 		"cooked_fish": "COOKED FISH",
 		"clean_water": "WATER",
 		"crop_seed": "SEEDS",
-		"farm_food": "VEGETABLES"
+		"farm_food": "VEGETABLES",
+		"orchard_fruit": "FRUIT"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

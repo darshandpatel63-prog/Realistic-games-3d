@@ -229,6 +229,57 @@ func get_chunk_fishing_spawns(coordinate: Vector2i, chunk_size: float) -> Array[
 	return spawns
 
 
+func get_chunk_fruit_tree_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 29573 + coordinate.y * 61703 + 482117
+	rng.seed = int(abs(seed_value))
+	if rng.randf() > 0.52:
+		return spawns
+
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	for attempt in range(28):
+		var local_x := rng.randf_range(8.0, chunk_size - 8.0)
+		var local_z := rng.randf_range(8.0, chunk_size - 8.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 44.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 25.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		var moisture := get_moisture(world_x, world_z)
+		var slope_x := absf(get_height(world_x + 1.5, world_z) - get_height(world_x - 1.5, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 1.5) - get_height(world_x, world_z - 1.5))
+		if height < 0.0 or height > 26.0 or temperature < 8.0 or temperature > 36.0:
+			continue
+		if moisture < 0.32 or maxf(slope_x, slope_z) > 3.8:
+			continue
+
+		var fruit_label := "Red Apple"
+		var fruit_color := Color(0.72, 0.12, 0.10)
+		if temperature >= 26.0:
+			fruit_label = "Golden Citrus"
+			fruit_color = Color(0.96, 0.62, 0.10)
+		elif temperature >= 18.0:
+			fruit_label = "Wild Plum"
+			fruit_color = Color(0.40, 0.18, 0.55)
+		spawns.append({
+			"id": "%d:%d:orchard:fruit" % [coordinate.x, coordinate.y],
+			"label": fruit_label,
+			"fruit_color": fruit_color,
+			"amount": 2,
+			"cooldown": 420,
+			"local_position": Vector3(local_x, height, local_z)
+		})
+		break
+
+	return spawns
+
+
 func set_wildlife_audio(audio_controller: Node) -> void:
 	_wildlife_audio = audio_controller
 
