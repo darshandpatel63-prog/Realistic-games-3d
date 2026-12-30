@@ -1,26 +1,48 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 6.2
-@export var sprint_speed: float = 9.4
-@export var ground_acceleration: float = 24.0
-@export var air_acceleration: float = 8.0
-@export var jump_velocity: float = 6.7
-@export var mouse_sensitivity: float = 0.0025
+@export_group("Movement")
+@export var walk_speed: float = 5.8
+@export var sprint_speed: float = 8.6
+@export var ground_acceleration: float = 19.0
+@export var air_acceleration: float = 6.5
+@export var braking_acceleration: float = 25.0
+@export var jump_velocity: float = 6.4
+@export var coyote_time: float = 0.12
+
+@export_group("Camera")
+@export_range(0.001, 0.008, 0.0001) var mouse_sensitivity: float = 0.0025
+@export var invert_vertical_look: bool = false
+@export var camera_collision_mask: int = 1
+@export var camera_smoothing: float = 18.0
+
+const THIRD_PERSON_CAMERA_OFFSET := Vector3(0.0, 0.86, 6.1)
+const FIRST_PERSON_CAMERA_OFFSET := Vector3(0.0, 0.38, -0.04)
+const MIN_CAMERA_DISTANCE := 0.28
 
 var _camera_pivot: Node3D
 var _camera: Camera3D
 var _is_first_person := false
 var _visual_root: Node3D
+var _torso_pivot: Node3D
+var _head_pivot: Node3D
+var _arm_pivots: Array[Node3D] = []
+var _leg_pivots: Array[Node3D] = []
 var _hud: Node
 var _mobile_move_vector := Vector2.ZERO
 var _mobile_sprinting := false
 var _jump_buffer := 0.0
+var _coyote_timer := 0.0
+var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
 
 func _ready() -> void:
-	floor_snap_length = 0.38
+	floor_snap_length = 0.42
 	floor_max_angle = deg_to_rad(48.0)
+	floor_constant_speed = true
+	floor_stop_on_slope = true
+	floor_block_on_wall = true
+	max_slides = 6
 	_build_collision()
 	_build_character_visual()
 	_build_camera()
@@ -34,16 +56,19 @@ func set_mobile_movement(value: Vector2) -> void:
 func set_mobile_sprinting(value: bool) -> void:
 	_mobile_sprinting = value
 
+func adjust_look_sensitivity(step: float) -> void:
+	mouse_sensitivity = clampf(mouse_sensitivity + step, 0.001, 0.008)
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "LOOK SENSITIVITY  " + str(snappedf(mouse_sensitivity * 1000.0, 0.1)))
+
 func toggle_camera_mode() -> void:
 	_is_first_person = not _is_first_person
 	_visual_root.visible = not _is_first_person
 	if _is_first_person:
-		_camera.position = Vector3(0.0, 0.12, 0.02)
 		_camera.fov = 82.0
 		if is_instance_valid(_hud):
 			_hud.call("show_message", "FIRST-PERSON VIEW")
 	else:
-		_camera.position = Vector3(0.0, 2.45, 6.7)
 		_camera.fov = 72.0
 		if is_instance_valid(_hud):
 			_hud.call("show_message", "THIRD-PERSON VIEW")
@@ -88,63 +113,116 @@ func _build_character_visual() -> void:
 	skin_material.albedo_color = Color(0.62, 0.42, 0.30)
 	skin_material.roughness = 0.78
 
+	_torso_pivot = Node3D.new()
+	_torso_pivot.name = "TorsoPivot"
+	_torso_pivot.position.y = 1.12
+	_visual_root.add_child(_torso_pivot)
+
 	var body_mesh := CapsuleMesh.new()
 	body_mesh.radius = 0.35
-	body_mesh.height = 1.25
+	body_mesh.height = 1.22
 	var body := MeshInstance3D.new()
+	body.name = "SuitBody"
 	body.mesh = body_mesh
 	body.material_override = suit_material
-	body.position.y = 1.12
-	_visual_root.add_child(body)
+	_torso_pivot.add_child(body)
+
+	var backpack_mesh := BoxMesh.new()
+	backpack_mesh.size = Vector3(0.48, 0.62, 0.25)
+	var backpack := MeshInstance3D.new()
+	backpack.name = "ExplorerPack"
+	backpack.mesh = backpack_mesh
+	backpack.material_override = trim_material
+	backpack.position = Vector3(0.0, 0.02, 0.34)
+	_torso_pivot.add_child(backpack)
+
+	var chest_panel_mesh := BoxMesh.new()
+	chest_panel_mesh.size = Vector3(0.34, 0.36, 0.055)
+	var chest_panel := MeshInstance3D.new()
+	chest_panel.mesh = chest_panel_mesh
+	chest_panel.material_override = trim_material
+	chest_panel.position = Vector3(0.0, 0.08, -0.335)
+	_torso_pivot.add_child(chest_panel)
+
+	_head_pivot = Node3D.new()
+	_head_pivot.name = "HeadPivot"
+	_head_pivot.position = Vector3(0.0, 1.76, 0.0)
+	_visual_root.add_child(_head_pivot)
 
 	var head_mesh := SphereMesh.new()
 	head_mesh.radius = 0.23
 	head_mesh.height = 0.46
 	var head := MeshInstance3D.new()
+	head.name = "Head"
 	head.mesh = head_mesh
 	head.material_override = skin_material
-	head.position.y = 1.91
-	_visual_root.add_child(head)
+	head.position.y = 0.13
+	_head_pivot.add_child(head)
 
-	var backpack_mesh := BoxMesh.new()
-	backpack_mesh.size = Vector3(0.48, 0.62, 0.25)
-	var backpack := MeshInstance3D.new()
-	backpack.mesh = backpack_mesh
-	backpack.material_override = trim_material
-	backpack.position = Vector3(0.0, 1.2, 0.34)
-	_visual_root.add_child(backpack)
+	var visor_mesh := SphereMesh.new()
+	visor_mesh.radius = 0.17
+	visor_mesh.height = 0.20
+	var visor := MeshInstance3D.new()
+	visor.name = "ExplorerVisor"
+	visor.mesh = visor_mesh
+	var visor_material := StandardMaterial3D.new()
+	visor_material.albedo_color = Color(0.035, 0.12, 0.16)
+	visor_material.metallic = 0.72
+	visor_material.roughness = 0.2
+	visor.material_override = visor_material
+	visor.scale = Vector3(1.0, 0.48, 0.48)
+	visor.position = Vector3(0.0, 0.16, -0.16)
+	_head_pivot.add_child(visor)
 
 	var arm_mesh := CapsuleMesh.new()
 	arm_mesh.radius = 0.115
 	arm_mesh.height = 0.82
 	for side in [-1.0, 1.0]:
+		var arm_pivot := Node3D.new()
+		arm_pivot.name = "ArmPivot"
+		arm_pivot.position = Vector3(side * 0.40, 1.57, 0.0)
+		_visual_root.add_child(arm_pivot)
 		var arm := MeshInstance3D.new()
 		arm.mesh = arm_mesh
 		arm.material_override = suit_material
-		arm.position = Vector3(side * 0.43, 1.18, 0.0)
-		arm.rotation.z = side * deg_to_rad(-8.0)
-		_visual_root.add_child(arm)
+		arm.position.y = -0.34
+		arm_pivot.add_child(arm)
+		_arm_pivots.append(arm_pivot)
 
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.145
 	leg_mesh.height = 0.82
 	for side in [-1.0, 1.0]:
+		var leg_pivot := Node3D.new()
+		leg_pivot.name = "LegPivot"
+		leg_pivot.position = Vector3(side * 0.18, 0.80, 0.0)
+		_visual_root.add_child(leg_pivot)
+
 		var leg := MeshInstance3D.new()
 		leg.mesh = leg_mesh
 		leg.material_override = suit_material
-		leg.position = Vector3(side * 0.18, 0.48, 0.0)
-		_visual_root.add_child(leg)
+		leg.position.y = -0.34
+		leg_pivot.add_child(leg)
+
+		var boot_mesh := BoxMesh.new()
+		boot_mesh.size = Vector3(0.30, 0.17, 0.43)
+		var boot := MeshInstance3D.new()
+		boot.mesh = boot_mesh
+		boot.material_override = trim_material
+		boot.position = Vector3(0.0, -0.70, -0.055)
+		leg_pivot.add_child(boot)
+		_leg_pivots.append(leg_pivot)
 
 func _build_camera() -> void:
 	_camera_pivot = Node3D.new()
 	_camera_pivot.name = "CameraPivot"
 	_camera_pivot.position = Vector3(0.0, 1.52, 0.0)
-	_camera_pivot.rotation.x = deg_to_rad(-17.0)
+	_camera_pivot.rotation.x = deg_to_rad(-14.0)
 	add_child(_camera_pivot)
 
 	_camera = Camera3D.new()
 	_camera.name = "PlayerCamera"
-	_camera.position = Vector3(0.0, 2.45, 6.7)
+	_camera.position = THIRD_PERSON_CAMERA_OFFSET
 	_camera.fov = 72.0
 	_camera.near = 0.08
 	_camera.far = 260.0
@@ -162,19 +240,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var screen_width := get_viewport_rect().size.x
 		if event.position.x > screen_width * 0.42:
-			_rotate_camera(event.relative * 0.0042)
+			_rotate_camera(event.relative * mouse_sensitivity * 1.7)
 
 func _rotate_camera(motion: Vector2) -> void:
 	_camera_pivot.rotation.y -= motion.x
+	var vertical_sign := 1.0 if invert_vertical_look else -1.0
 	_camera_pivot.rotation.x = clampf(
-		_camera_pivot.rotation.x - motion.y,
+		_camera_pivot.rotation.x + motion.y * vertical_sign,
 		deg_to_rad(-62.0),
-		deg_to_rad(22.0)
+		deg_to_rad(24.0)
 	)
 
 func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_camera"):
 		toggle_camera_mode()
+	if Input.is_action_just_pressed("look_sensitivity_up"):
+		adjust_look_sensitivity(0.00025)
+	if Input.is_action_just_pressed("look_sensitivity_down"):
+		adjust_look_sensitivity(-0.00025)
+
 	_interactable_scan_timer -= delta
 	if _interactable_scan_timer <= 0.0:
 		_interactable_scan_timer = 0.16
@@ -188,6 +272,11 @@ func _physics_process(delta: float) -> void:
 		request_jump()
 	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
 
+	if is_on_floor():
+		_coyote_timer = coyote_time
+	else:
+		_coyote_timer = maxf(_coyote_timer - delta, 0.0)
+
 	var camera_right := _camera_pivot.global_basis.x
 	var camera_back := _camera_pivot.global_basis.z
 	camera_right.y = 0.0
@@ -198,9 +287,13 @@ func _physics_process(delta: float) -> void:
 
 	var sprinting := Input.is_action_pressed("sprint") or _mobile_sprinting
 	var target_speed := sprint_speed if sprinting else walk_speed
-	var acceleration := ground_acceleration if is_on_floor() else air_acceleration
 	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
-	horizontal_velocity = horizontal_velocity.move_toward(direction * target_speed, acceleration * delta)
+	var acceleration := ground_acceleration if is_on_floor() else air_acceleration
+	if direction.length_squared() < 0.001:
+		acceleration = braking_acceleration
+		horizontal_velocity = horizontal_velocity.move_toward(Vector3.ZERO, acceleration * delta)
+	else:
+		horizontal_velocity = horizontal_velocity.move_toward(direction * target_speed, acceleration * delta)
 	velocity.x = horizontal_velocity.x
 	velocity.z = horizontal_velocity.z
 
@@ -209,15 +302,68 @@ func _physics_process(delta: float) -> void:
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
 
-	if _jump_buffer > 0.0 and is_on_floor():
+	if _jump_buffer > 0.0 and _coyote_timer > 0.0:
 		velocity.y = jump_velocity
 		_jump_buffer = 0.0
+		_coyote_timer = 0.0
 
 	move_and_slide()
+	_update_visual_animation(delta, sprinting)
+	_update_camera_collision(delta)
 
 	if direction.length() > 0.08:
 		var target_rotation := atan2(direction.x, direction.z)
-		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_rotation, delta * 11.0)
+		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_rotation, 1.0 - exp(-12.0 * delta))
+
+func _update_visual_animation(delta: float, sprinting: bool) -> void:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var movement_weight := clampf(horizontal_speed / sprint_speed, 0.0, 1.0)
+	var sprint_weight := 1.0 if sprinting and movement_weight > 0.1 else 0.0
+	_animation_clock += delta * lerpf(2.0, 10.5, movement_weight)
+	var stride := sin(_animation_clock)
+	var stride_amount := movement_weight if is_on_floor() else 0.0
+
+	if _arm_pivots.size() == 2 and _leg_pivots.size() == 2:
+		_leg_pivots[0].rotation.x = stride * 0.62 * stride_amount
+		_leg_pivots[1].rotation.x = -stride * 0.62 * stride_amount
+		_arm_pivots[0].rotation.x = -stride * 0.43 * stride_amount
+		_arm_pivots[1].rotation.x = stride * 0.43 * stride_amount
+
+	var idle_breath := sin(_animation_clock * 0.48) * 0.008
+	var run_bob := absf(stride) * 0.035 * stride_amount
+	_torso_pivot.position.y = 1.12 + idle_breath + run_bob
+	_torso_pivot.rotation.x = lerpf(0.0, deg_to_rad(-5.0), sprint_weight)
+	_head_pivot.rotation.x = -_torso_pivot.rotation.x * 0.35
+
+	if not is_on_floor():
+		for limb in _arm_pivots:
+			limb.rotation.x = lerpf(limb.rotation.x, -0.18, delta * 5.0)
+		for limb in _leg_pivots:
+			limb.rotation.x = lerpf(limb.rotation.x, 0.24, delta * 4.0)
+
+func _update_camera_collision(delta: float) -> void:
+	var target_local := FIRST_PERSON_CAMERA_OFFSET if _is_first_person else THIRD_PERSON_CAMERA_OFFSET
+	if not _is_first_person:
+		var ray_origin := _camera_pivot.global_position
+		var desired_world := _camera_pivot.global_transform * target_local
+		var query := PhysicsRayQueryParameters3D.create(ray_origin, desired_world)
+		query.collision_mask = camera_collision_mask
+		query.exclude = [get_rid()]
+		query.collide_with_areas = false
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var hit_position: Vector3 = hit["position"]
+			var ray_direction := (desired_world - ray_origin).normalized()
+			var safe_distance := maxf(ray_origin.distance_to(hit_position) - 0.18, MIN_CAMERA_DISTANCE)
+			desired_world = ray_origin + ray_direction * safe_distance
+		target_local = _camera_pivot.to_local(desired_world)
+
+	var smoothing := 1.0 - exp(-camera_smoothing * delta)
+	_camera.position = _camera.position.lerp(target_local, smoothing)
+	var speed_ratio := clampf(Vector2(velocity.x, velocity.z).length() / sprint_speed, 0.0, 1.0)
+	var base_fov := 82.0 if _is_first_person else 72.0
+	var sprint_fov := 3.0 if (_mobile_sprinting or Input.is_action_pressed("sprint")) else 0.0
+	_camera.fov = lerpf(_camera.fov, base_fov + sprint_fov * speed_ratio, smoothing)
 
 func _scan_for_interactable() -> void:
 	_nearest_interactable = null
