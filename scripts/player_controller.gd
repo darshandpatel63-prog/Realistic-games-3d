@@ -2,6 +2,12 @@ extends CharacterBody3D
 
 const SurvivalVitalsScript = preload("res://scripts/survival_vitals.gd")
 
+const PICKAXE_DURABILITY_BY_TIER := {1: 80, 2: 120, 3: 160}
+const PICKAXE_REPAIR_COSTS := {
+	1: {"plant_scraps": 4},
+	2: {"iron_ore": 2, "plant_scraps": 2},
+	3: {"iron_ore": 3, "quartz": 2, "lumen_crystal": 1}
+}
 const PANTRY_CAPACITY_UNITS := 24
 const PANTRY_RESOURCE_WEIGHTS := {
 	"food_ration": 2,
@@ -77,6 +83,7 @@ var _pantry_transfer_mode := "store"
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
+var _pickaxe_durability := 80
 var _pickaxe_visual: Node3D
 var _pickaxe_head_visual: MeshInstance3D
 var _survival_vitals
@@ -124,6 +131,7 @@ func get_persistent_state() -> Dictionary:
 		"mouse_sensitivity": mouse_sensitivity,
 		"thermal_gear_level": _thermal_gear_level,
 		"pickaxe_tier": _pickaxe_tier,
+		"pickaxe_durability": _pickaxe_durability,
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"selected_crop_seed": _selected_crop_seed,
 		"selected_plant_recipe": _selected_plant_recipe,
@@ -155,6 +163,8 @@ func load_persistent_state(state: Dictionary) -> bool:
 	if is_instance_valid(_thermal_cloak_visual):
 		_thermal_cloak_visual.visible = _thermal_gear_level > 0
 	_pickaxe_tier = clampi(int(state.get("pickaxe_tier", 1)), 1, 3)
+	var max_durability := _get_pickaxe_max_durability()
+	_pickaxe_durability = clampi(int(state.get("pickaxe_durability", max_durability)), 0, max_durability)
 	_refresh_pickaxe_visual()
 	_is_first_person = bool(state.get("first_person", false))
 	if is_instance_valid(_visual_root):
@@ -306,8 +316,92 @@ func get_pickaxe_tier() -> int:
 	return _pickaxe_tier
 
 
+func _get_pickaxe_max_durability() -> int:
+	return int(PICKAXE_DURABILITY_BY_TIER.get(_pickaxe_tier, 80))
+
+
+func get_pickaxe_durability() -> int:
+	return _pickaxe_durability
+
+
+func get_pickaxe_max_durability() -> int:
+	return _get_pickaxe_max_durability()
+
+
+func get_pickaxe_status() -> String:
+	var tier_name := "STONE"
+	match _pickaxe_tier:
+		2:
+			tier_name = "IRON"
+		3:
+			tier_name = "CRYSTAL"
+	return "%s PICKAXE  /  DURABILITY %d/%d" % [
+		tier_name,
+		_pickaxe_durability,
+		_get_pickaxe_max_durability()
+	]
+
+
+func can_use_pickaxe() -> bool:
+	return _pickaxe_durability > 0
+
+
+func notify_pickaxe_unusable() -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "PICKAXE BROKEN  /  VISIT THE FRONTIER REPAIR BENCH")
+
+
+func apply_pickaxe_wear(amount: int = 1) -> bool:
+	if not can_use_pickaxe():
+		notify_pickaxe_unusable()
+		return false
+	_pickaxe_durability = maxi(_pickaxe_durability - maxi(amount, 1), 0)
+	if _pickaxe_durability == 0:
+		notify_pickaxe_unusable()
+	return true
+
+
+func repair_pickaxe() -> bool:
+	var maximum := _get_pickaxe_max_durability()
+	if _pickaxe_durability >= maximum:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "PICKAXE CONDITION  /  ALREADY AT 100%")
+		return false
+	var costs: Dictionary = PICKAXE_REPAIR_COSTS.get(_pickaxe_tier, {})
+	var labels := {
+		"plant_scraps": "PLANT SCRAPS",
+		"iron_ore": "IRON",
+		"quartz": "QUARTZ",
+		"lumen_crystal": "LUMEN"
+	}
+	var missing: Array[String] = []
+	for resource_kind in costs:
+		var required := int(costs[resource_kind])
+		var available := get_resource_count(str(resource_kind))
+		if available < required:
+			missing.append("%s %d/%d" % [str(labels.get(resource_kind, resource_kind)), available, required])
+	if not missing.is_empty():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "REPAIR NEEDS  /  " + "  |  ".join(missing))
+		return false
+	for resource_kind in costs:
+		if not consume_resource(str(resource_kind), int(costs[resource_kind])):
+			return false
+	_pickaxe_durability = maximum
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "PICKAXE REPAIRED  /  %s" % get_pickaxe_status())
+	return true
+
+
+func maintain_pickaxe() -> void:
+	if _pickaxe_durability < _get_pickaxe_max_durability():
+		repair_pickaxe()
+		return
+	upgrade_pickaxe()
+
+
 func get_mining_power() -> int:
-	return _pickaxe_tier
+	return _pickaxe_tier if can_use_pickaxe() else 0
 
 
 func upgrade_pickaxe() -> void:
@@ -338,6 +432,7 @@ func upgrade_pickaxe() -> void:
 	for resource_kind in costs:
 		consume_resource(str(resource_kind), int(costs[resource_kind]))
 	_pickaxe_tier = next_tier
+	_pickaxe_durability = _get_pickaxe_max_durability()
 	_refresh_pickaxe_visual()
 	if is_instance_valid(_hud):
 		var tier_name := "IRON PICKAXE" if _pickaxe_tier == 2 else "CRYSTAL PICKAXE"
@@ -1120,7 +1215,7 @@ func _format_resource_inventory() -> String:
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
 	var pack_summary := "PACK  /  EMPTY" if entries.is_empty() else "PACK  /  " + "   |   ".join(entries)
-	return pack_summary + "   |   " + get_pantry_status()
+	return pack_summary + "   |   " + get_pantry_status() + "   |   " + get_pickaxe_status()
 
 func set_mobile_movement(value: Vector2) -> void:
 	_mobile_move_vector = value.limit_length(1.0)

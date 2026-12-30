@@ -249,3 +249,13 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - `get_resource_count` reports carried plus pantry stock for food resources. `consume_resource` consumes the carried pouch first, then pantry stock; this makes stored ingredients and meals available while travelling, not only beside the camp dock.
 - HUD inventory status shows total available stock and current pantry capacity use. The selected item, transfer mode, and stored quantities are restored with player save data.
 - `tests/portable_pantry_smoke.gd` covers item selection, storage and retrieval, weighted capacity enforcement, save/load, legacy compatibility, and FOOD action use from the portable pantry. Godot runtime acceptance remains pending.
+
+
+
+## Equipment durability and repair
+
+- Stone, Iron, and Crystal Pickaxes have 80, 120, and 160 durability respectively. Each accepted resource-node strike consumes one durability; rejected hits or attempts against already-collected nodes do not wear the tool.
+- A broken pickaxe has zero mining power and cannot damage resource nodes. `ResourceNode` checks tool usability before asking the world to apply a mining hit.
+- The Frontier Workbench is also the Repair Bench. Interaction repairs a damaged tool before considering an upgrade. Stone repair costs four `plant_scraps`; Iron repair costs two `iron_ore` and two `plant_scraps`; Crystal repair costs three `iron_ore`, two `quartz`, and one `lumen_crystal`. Costs are validated before any resource is consumed.
+- Repairs restore full condition. Upgrading to a new tier also supplies a full-condition tool. Tool tier and durability are saved together; old saves without a durability field default to full condition for their current tier.
+- The inventory HUD includes current pickaxe condition. `tests/mining_progression_smoke.gd` validates mining wear, breakage, tiered repair costs, upgrade resets, and save/load. Runtime acceptance still requires Godot 4.8.

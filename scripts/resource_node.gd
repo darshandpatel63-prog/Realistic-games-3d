@@ -40,6 +40,10 @@ func get_interaction_label() -> String:
 func interact(actor: Node) -> void:
 	if _collected or not is_instance_valid(actor):
 		return
+	if actor.has_method("can_use_pickaxe") and not bool(actor.call("can_use_pickaxe")):
+		if actor.has_method("notify_pickaxe_unusable"):
+			actor.call("notify_pickaxe_unusable")
+		return
 	var mining_power := 1
 	if actor.has_method("get_mining_power"):
 		mining_power = clampi(int(actor.call("get_mining_power")), 1, 3)
@@ -48,6 +52,8 @@ func interact(actor: Node) -> void:
 		var result: Dictionary = world_source.call("apply_resource_mining_hit", resource_id, resource_kind, mining_power)
 		if result.is_empty():
 			return
+		if actor.has_method("apply_pickaxe_wear"):
+			actor.call("apply_pickaxe_wear", 1)
 		if bool(result.get("complete", false)):
 			_collected = true
 			if actor.has_method("notify_resource_collected"):
@@ -57,6 +63,8 @@ func interact(actor: Node) -> void:
 			actor.call("notify_mining_progress", display_name, int(result.get("hits_remaining", 1)))
 		return
 
+	if actor.has_method("apply_pickaxe_wear"):
+		actor.call("apply_pickaxe_wear", 1)
 	_collected = true
 	if is_instance_valid(world_source) and world_source.has_method("mark_resource_collected"):
 		world_source.call("mark_resource_collected", resource_id)

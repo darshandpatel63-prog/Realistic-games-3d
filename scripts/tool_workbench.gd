@@ -11,11 +11,13 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
-	return "Frontier Workbench  /  Upgrade Pickaxe"
+	return "Frontier Repair Bench  /  Repair or Upgrade Pickaxe"
 
 
 func interact(actor: Node) -> void:
-	if is_instance_valid(actor) and actor.has_method("upgrade_pickaxe"):
+	if is_instance_valid(actor) and actor.has_method("maintain_pickaxe"):
+		actor.call("maintain_pickaxe")
+	elif is_instance_valid(actor) and actor.has_method("upgrade_pickaxe"):
 		actor.call("upgrade_pickaxe")
 
 

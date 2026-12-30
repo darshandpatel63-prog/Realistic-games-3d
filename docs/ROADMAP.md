@@ -254,3 +254,13 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Persist pantry contents, selected item, and transfer mode; restore older saves with an empty pantry.
 - [x] Add Godot smoke-test source for transfer, capacity, save/load, legacy saves, and remote food use.
 - [ ] Validate station interactions, inventory HUD, capacity balance, and three-slot save/load in Godot 4.8 on Android.
+
+
+## Phase — Equipment durability and repair
+- [x] Add tier-based Stone/Iron/Crystal Pickaxe durability with a bounded mining-wear cost per accepted strike.
+- [x] Prevent mining when a pickaxe is broken and provide clear repair feedback.
+- [x] Add repair operations to the existing Frontier Workbench with tier-scaled material costs.
+- [x] Restore a repaired tool to full tier durability and reset durability when upgrading to a new tool tier.
+- [x] Persist current durability and default older saves to a full-condition pickaxe.
+- [x] Show pickaxe condition in the inventory HUD and add smoke-test source for wear, breakage, repairs, upgrades, and save/load.
+- [ ] Validate durability balance, repair interactions, visuals, and mining feedback in Godot 4.8 on Android.
