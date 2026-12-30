@@ -233,3 +233,13 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Persist recipe selection, flour, ingredients, and prepared meals in the player save.
 - [x] Keep cooked fish as an explicit optional cookbook recipe; do not auto-select it or require fishing/hunting/meat.
 - [ ] Validate milling, recipe interactions, meal visuals/feedback, save/load, and nutrition balance in Godot 4.8 on Android.
+
+
+## Phase — Advanced food preservation and expedition provisions
+- [x] Add a procedural Sun-drying Rack and a separate interactable Preservation Board at the starter frontier camp.
+- [x] Add plant-only dried berry, dried orchard fruit, and dried vegetable recipes with shelf-stable inventory outputs.
+- [x] Validate every ingredient before consumption so incomplete batches cannot lose ingredients or create free output.
+- [x] Persist the selected preservation recipe and all dried-food resources in each player save slot, with a safe default for legacy saves.
+- [x] Prioritise preserved provisions after cooked meals and before fresh ingredients in the shared FOOD action.
+- [x] Add Godot smoke-test source for station interaction, all recipes, inventory/save restoration, missing ingredients, and hunger priority.
+- [ ] Validate drying station placement, visuals, recipe feedback, save/load, and hunger balance in Godot 4.8 on Android.

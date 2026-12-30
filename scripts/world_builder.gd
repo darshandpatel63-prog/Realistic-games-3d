@@ -10,6 +10,8 @@ const RainwaterCisternScript = preload("res://scripts/rainwater_cistern.gd")
 const CropSeedRackScript = preload("res://scripts/crop_seed_rack.gd")
 const GrainMillScript = preload("res://scripts/grain_mill.gd")
 const KitchenRecipeBoardScript = preload("res://scripts/kitchen_recipe_board.gd")
+const FoodDryingRackScript = preload("res://scripts/food_drying_rack.gd")
+const FoodPreservationBoardScript = preload("res://scripts/food_preservation_board.gd")
 
 const SEASON_NAMES := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
 const SEASON_LENGTH_SECONDS := 1800.0
@@ -1559,6 +1561,7 @@ func _create_cooking_campfire() -> void:
 	add_child(campfire)
 	_create_kitchen_recipe_board()
 	_create_grain_mill()
+	_create_food_preservation_station()
 
 
 func _create_kitchen_recipe_board() -> void:
@@ -1573,6 +1576,17 @@ func _create_grain_mill() -> void:
 	grain_mill.name = "FrontierGrainMill"
 	grain_mill.position = Vector3(0.0, get_height(0.0, -12.5), -12.5)
 	add_child(grain_mill)
+
+
+func _create_food_preservation_station() -> void:
+	var drying_rack := FoodDryingRackScript.new()
+	drying_rack.name = "FrontierFoodDryingRack"
+	drying_rack.position = Vector3(4.5, get_height(4.5, -13.5), -13.5)
+	add_child(drying_rack)
+	var preservation_board := FoodPreservationBoardScript.new()
+	preservation_board.name = "FrontierFoodPreservationBoard"
+	preservation_board.position = Vector3(8.3, get_height(8.3, -12.8), -12.8)
+	add_child(preservation_board)
 
 
 func _create_starter_farm() -> void:

@@ -42,6 +42,7 @@ var _nearest_interactable: Node3D
 var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "wheat_seed": 1, "carrot_seed": 1, "tomato_seed": 1}
 var _selected_crop_seed := "wheat"
 var _selected_plant_recipe := "flatbread"
+var _selected_preservation_recipe := "dried_berries"
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
@@ -95,6 +96,7 @@ func get_persistent_state() -> Dictionary:
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"selected_crop_seed": _selected_crop_seed,
 		"selected_plant_recipe": _selected_plant_recipe,
+		"selected_preservation_recipe": _selected_preservation_recipe,
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
 	}
@@ -129,7 +131,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -151,6 +153,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_selected_plant_recipe = str(state.get("selected_plant_recipe", "flatbread"))
 	if _selected_plant_recipe not in ["flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "optional_fish"]:
 		_selected_plant_recipe = "flatbread"
+	_selected_preservation_recipe = str(state.get("selected_preservation_recipe", "dried_berries"))
+	if _selected_preservation_recipe not in ["dried_berries", "dried_fruit", "dried_vegetables"]:
+		_selected_preservation_recipe = "dried_berries"
 
 	var survival_value = state.get("survival_vitals", {})
 	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
@@ -488,6 +493,13 @@ func eat_ration() -> void:
 		return
 	if _eat_crop_food("fruit_bowl", "FRUIT BOWL", 44.0):
 		return
+	# Preserved provisions are shelf-stable and prioritised before fresh ingredients.
+	if _eat_crop_food("dried_vegetables", "DRIED VEGETABLES", 46.0):
+		return
+	if _eat_crop_food("dried_fruit", "DRIED FRUIT", 48.0):
+		return
+	if _eat_crop_food("dried_berries", "DRIED BERRIES", 42.0):
+		return
 	if get_resource_count("farm_food") > 0:
 		if not _survival_vitals.consume_farm_food():
 			if is_instance_valid(_hud):
@@ -722,6 +734,83 @@ func cook_at_campfire() -> bool:
 	return cook_selected_plant_recipe()
 
 
+
+
+func get_selected_preservation_recipe() -> String:
+	return _selected_preservation_recipe
+
+
+func get_selected_preservation_recipe_label() -> String:
+	var recipe := _get_preservation_recipe_data(_selected_preservation_recipe)
+	return str(recipe.get("label", "Preserved food"))
+
+
+func cycle_preservation_recipe() -> void:
+	var recipe_ids := ["dried_berries", "dried_fruit", "dried_vegetables"]
+	var current_index := maxi(recipe_ids.find(_selected_preservation_recipe), 0)
+	_selected_preservation_recipe = str(recipe_ids[(current_index + 1) % recipe_ids.size()])
+	var recipe := _get_preservation_recipe_data(_selected_preservation_recipe)
+	notify_farm_message("PRESERVATION SELECTED: %s  /  SHELF-STABLE PROVISIONS" % str(recipe.get("label", _selected_preservation_recipe)).to_upper())
+
+
+func _get_preservation_recipe_data(recipe_id: String) -> Dictionary:
+	match recipe_id:
+		"dried_berries":
+			return {
+				"label": "Sun-dried Berries",
+				"ingredients": {"wild_food": 3},
+				"output": "dried_berries",
+				"output_label": "Dried Berries",
+				"quantity": 2,
+				"nutrition": 42.0
+			}
+		"dried_fruit":
+			return {
+				"label": "Dried Orchard Fruit",
+				"ingredients": {"orchard_fruit": 2},
+				"output": "dried_fruit",
+				"output_label": "Dried Fruit",
+				"quantity": 2,
+				"nutrition": 48.0
+			}
+		"dried_vegetables":
+			return {
+				"label": "Dried Garden Vegetables",
+				"ingredients": {"farm_food": 1, "carrot_food": 1, "tomato_food": 1},
+				"output": "dried_vegetables",
+				"output_label": "Dried Vegetables",
+				"quantity": 2,
+				"nutrition": 46.0
+			}
+	return {}
+
+
+func preserve_selected_food() -> bool:
+	var recipe := _get_preservation_recipe_data(_selected_preservation_recipe)
+	if recipe.is_empty():
+		return false
+	var ingredients: Dictionary = recipe.get("ingredients", {})
+	var missing: Array[String] = []
+	for ingredient_id in ingredients.keys():
+		var needed := int(ingredients[ingredient_id])
+		var available := get_resource_count(str(ingredient_id))
+		if available < needed:
+			missing.append("%s %d/%d" % [str(ingredient_id).replace("_", " ").to_upper(), available, needed])
+	if not missing.is_empty():
+		notify_farm_message("DRYING RACK NEEDS " + "  /  ".join(missing))
+		return false
+	# Validate every ingredient before consuming any, so failed batches cost nothing.
+	for ingredient_id in ingredients.keys():
+		if not consume_resource(str(ingredient_id), int(ingredients[ingredient_id])):
+			return false
+	var output_id := str(recipe.get("output", ""))
+	var output_label := str(recipe.get("output_label", output_id))
+	var output_quantity := maxi(int(recipe.get("quantity", 1)), 1)
+	notify_resource_collected(output_id, output_label, output_quantity)
+	notify_farm_message("PRESERVED  /  %s  /  SHELF-STABLE FOR EXPEDITIONS" % str(recipe.get("label", output_label)).to_upper())
+	return true
+
+
 func make_compost() -> bool:
 	if get_resource_count("plant_scraps") < 3:
 		if is_instance_valid(_hud):
@@ -862,9 +951,12 @@ func _format_resource_inventory() -> String:
 		"flatbread": "FLATBREAD",
 		"garden_stew": "GARDEN STEW",
 		"fruit_bowl": "FRUIT BOWL",
-		"roasted_vegetables": "ROASTED VEG"
+		"roasted_vegetables": "ROASTED VEG",
+		"dried_berries": "DRIED BERRIES",
+		"dried_fruit": "DRIED FRUIT",
+		"dried_vegetables": "DRIED VEG"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

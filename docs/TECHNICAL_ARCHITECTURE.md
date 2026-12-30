@@ -228,3 +228,13 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - Ingredient availability is validated before any ingredient is consumed, preventing partial-loss or free-output cases. Each prepared meal has a separate inventory key, serving count, and nutrition value; those values are bounded by `SurvivalVitals.consume_crop_food`.
 - `PlayerController` persists the selected recipe and flour/prepared-meal inventory. The FOOD action prioritises cooked plant meals before raw vegetables, grains, fruit, berries, rations, and optional cooked fish. No dietary identity question or required hunting/fishing/meat step is added.
 - `tests/plant_based_cooking_smoke.gd` covers milling, all four plant-based recipes, cookbook cycling, cooked-meal nutrition priority, selected-recipe/inventory save restoration, missing-ingredient protection, and the explicitly selected optional fish recipe.
+
+
+
+## Advanced food preservation and expedition provisions
+
+- `FoodDryingRack` and `FoodPreservationBoard` are procedural interactables spawned in the starter frontier camp. The Board cycles the active preservation recipe; the Rack executes that recipe.
+- Sun-dried Berries convert three `wild_food` portions into two `dried_berries` servings. Dried Orchard Fruit converts two `orchard_fruit` into two `dried_fruit` servings. Dried Garden Vegetables convert one `farm_food`, one `carrot_food`, and one `tomato_food` into two `dried_vegetables` servings.
+- `PlayerController` validates every ingredient before consuming the batch, saves the selected recipe, restores all preserved inventory keys from local save data, and validates legacy/unknown recipe IDs by falling back to dried berries.
+- The FOOD action prioritises cooked meals first, then preserved plant provisions, then fresh foods and optional cooked fish. This stage adds shelf-stable inventory products; it intentionally does not claim to simulate spoilage or a time-based decay system.
+- `tests/food_preservation_smoke.gd` covers station interaction, all three recipes, ingredient safety, selection/inventory save restoration, and hunger/food priority. Runtime acceptance still requires Godot 4.8.
