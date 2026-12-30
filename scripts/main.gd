@@ -19,6 +19,7 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
+	world.set_streaming_target(player)
 
 	var hud = GameHUDScript.new()
 	hud.name = "GameHUD"
