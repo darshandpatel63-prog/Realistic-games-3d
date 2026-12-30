@@ -113,7 +113,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "clean_water"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "clean_water"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -167,6 +167,15 @@ func notify_resource_collected(resource_kind: String, display_name: String, quan
 				int(_resource_inventory[resource_kind])
 			]
 		)
+
+
+func notify_resource_unavailable(display_name: String, remaining_seconds: int) -> void:
+	if not is_instance_valid(_hud):
+		return
+	var wait_text := "%d SEC" % maxi(remaining_seconds, 1)
+	if remaining_seconds >= 60:
+		wait_text = "%d MIN" % ceili(float(remaining_seconds) / 60.0)
+	_hud.call("show_message", "%s IS REGROWING  /  TRY AGAIN IN %s" % [display_name.to_upper(), wait_text])
 
 
 func notify_creature_observed(creature_name: String, newly_discovered: bool, total_records: int) -> void:
@@ -341,17 +350,31 @@ func _get_capsule_release_position() -> Vector3:
 
 
 func eat_ration() -> void:
-	if int(_resource_inventory.get("food_ration", 0)) < 1:
-		if is_instance_valid(_hud):
-			_hud.call("show_message", "NO FOOD RATIONS  /  GATHER OR CRAFT FOOD")
+	if not is_instance_valid(_survival_vitals):
 		return
-	if not is_instance_valid(_survival_vitals) or not _survival_vitals.consume_ration():
+	var ration_count := int(_resource_inventory.get("food_ration", 0))
+	if ration_count > 0:
+		if not _survival_vitals.consume_ration():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("food_ration", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "FOOD RATION USED  /  HUNGER RESTORED")
+		_update_survival_hud(true)
+		return
+
+	if int(_resource_inventory.get("wild_food", 0)) < 1:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO FOOD  /  SEARCH FOR WILD BERRY BUSHES")
+		return
+	if not _survival_vitals.consume_foraged_food():
 		if is_instance_valid(_hud):
 			_hud.call("show_message", "HUNGER IS ALREADY FULL")
 		return
-	consume_resource("food_ration", 1)
+	consume_resource("wild_food", 1)
 	if is_instance_valid(_hud):
-		_hud.call("show_message", "FOOD RATION USED  /  HUNGER RESTORED")
+		_hud.call("show_message", "WILD BERRIES EATEN  /  HUNGER RESTORED")
 	_update_survival_hud(true)
 
 
@@ -406,9 +429,10 @@ func _format_resource_inventory() -> String:
 		"quartz": "QUARTZ",
 		"lumen_crystal": "LUMEN",
 		"food_ration": "RATIONS",
+		"wild_food": "BERRIES",
 		"clean_water": "WATER"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "clean_water"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "clean_water"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

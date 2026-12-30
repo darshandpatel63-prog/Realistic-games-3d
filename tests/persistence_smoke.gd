@@ -68,6 +68,7 @@ func _run() -> void:
 	player.rotation.y = 1.2
 	player.call("notify_resource_collected", "quartz", "Quartz", 4)
 	player.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
+	player.call("notify_resource_collected", "wild_food", "Wild Berries", 3)
 	player.call("notify_creature_captured", {
 		"id": "persistence_test:carried",
 		"species_id": "ridgehorn",
@@ -166,6 +167,7 @@ func _run() -> void:
 	_check(is_equal_approx(restored_player.rotation.y, 1.2), "Player heading survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "quartz")) == 4, "Quartz inventory survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "lumen_crystal")) == 2, "Lumen inventory survives JSON round-trip")
+	_check(int(restored_player.call("get_resource_count", "wild_food")) == 3, "Foraged food inventory survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "food_ration")) == 3, "Food ration inventory survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "clean_water")) == 3, "Clean-water inventory survives JSON round-trip")
 	var restored_vitals: RefCounted = restored_player.get("_survival_vitals")

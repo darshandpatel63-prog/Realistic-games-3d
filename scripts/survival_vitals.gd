@@ -70,6 +70,13 @@ func consume_ration() -> bool:
 	return true
 
 
+func consume_foraged_food() -> bool:
+	if _hunger >= 99.0:
+		return false
+	_hunger = minf(_hunger + 28.0, MAX_STAT)
+	return true
+
+
 func drink_clean_water() -> bool:
 	if _hydration >= 99.0:
 		return false

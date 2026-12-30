@@ -18,6 +18,7 @@ var _foliage_material: ShaderMaterial
 var _nature_assets: Dictionary = {}
 var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
+var _renewable_resource_ready_at: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
@@ -107,6 +108,75 @@ func get_chunk_resource_spawns(coordinate: Vector2i, chunk_size: float) -> Array
 
 	return spawns
 
+
+func get_chunk_gatherable_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 12161 + coordinate.y * 23117 + 704711
+	rng.seed = int(abs(seed_value))
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+
+	# Wild berry bushes grow in suitable moist lowlands.
+	for attempt in range(22):
+		var local_x := rng.randf_range(8.0, chunk_size - 8.0)
+		var local_z := rng.randf_range(8.0, chunk_size - 8.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 28.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 17.0:
+			continue
+		var height := get_height(world_x, world_z)
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		var moisture := get_moisture(world_x, world_z)
+		var slope_x := absf(get_height(world_x + 1.2, world_z) - get_height(world_x - 1.2, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 1.2) - get_height(world_x, world_z - 1.2))
+		if height < -0.15 or height > 30.0 or temperature < 4.0 or temperature > 34.0:
+			continue
+		if moisture < 0.31 or maxf(slope_x, slope_z) > 5.0:
+			continue
+		spawns.append({
+			"id": "%d:%d:forage:berries" % [coordinate.x, coordinate.y],
+			"kind": "wild_food",
+			"label": "Wild Berry Bush",
+			"amount": rng.randi_range(2, 3),
+			"cooldown": 240,
+			"local_position": Vector3(local_x, height, local_z)
+		})
+		break
+
+	# Clear springs are rarer and prefer cool, gentle, moist ground.
+	if rng.randf() < 0.29:
+		for attempt in range(26):
+			var local_x := rng.randf_range(9.0, chunk_size - 9.0)
+			var local_z := rng.randf_range(9.0, chunk_size - 9.0)
+			var world_x := origin_x + local_x
+			var world_z := origin_z + local_z
+			if Vector2(world_x, world_z).length() < 32.0:
+				continue
+			if Vector2(world_x - 42.0, world_z + 52.0).length() < 19.0:
+				continue
+			var height := get_height(world_x, world_z)
+			var temperature := get_temperature_celsius(world_x, height, world_z)
+			var moisture := get_moisture(world_x, world_z)
+			var slope_x := absf(get_height(world_x + 1.0, world_z) - get_height(world_x - 1.0, world_z))
+			var slope_z := absf(get_height(world_x, world_z + 1.0) - get_height(world_x, world_z - 1.0))
+			if height < -0.1 or height > 16.0 or temperature < 3.0 or moisture < 0.48:
+				continue
+			if maxf(slope_x, slope_z) > 3.2:
+				continue
+			spawns.append({
+				"id": "%d:%d:spring:clear" % [coordinate.x, coordinate.y],
+				"kind": "clean_water",
+				"label": "Clear Spring",
+				"amount": 2,
+				"cooldown": 360,
+				"local_position": Vector3(local_x, height, local_z)
+			})
+			break
+
+	return spawns
 
 
 func set_wildlife_audio(audio_controller: Node) -> void:
@@ -602,6 +672,21 @@ func get_persistent_state() -> Dictionary:
 		collected_ids.append(str(resource_id))
 	collected_ids.sort()
 
+	var renewable_records: Array[Dictionary] = []
+	var now_unix := int(Time.get_unix_time_from_system())
+	for resource_id in _renewable_resource_ready_at.keys():
+		var ready_at := int(_renewable_resource_ready_at[resource_id])
+		if ready_at > now_unix:
+			renewable_records.append({
+				"id": str(resource_id),
+				"ready_at_unix": ready_at
+			})
+		else:
+			_renewable_resource_ready_at.erase(resource_id)
+	renewable_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+
 	var discovered_records: Array[Dictionary] = []
 	for species_id in _discovered_creatures:
 		discovered_records.append({
@@ -649,6 +734,7 @@ func get_persistent_state() -> Dictionary:
 		"world_seed": world_seed,
 		"rift_anchor_activated": _rift_anchor_activated,
 		"collected_resource_ids": collected_ids,
+		"renewable_resource_cooldowns": renewable_records,
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
 		"transported_creatures": transported_records
@@ -670,6 +756,18 @@ func load_persistent_state(state: Dictionary) -> bool:
 			var resource_id := str(resource_id_value)
 			if not resource_id.is_empty():
 				_collected_resource_ids[resource_id] = true
+
+	_renewable_resource_ready_at.clear()
+	var renewable_value = state.get("renewable_resource_cooldowns", [])
+	var now_unix := int(Time.get_unix_time_from_system())
+	if renewable_value is Array:
+		for entry in renewable_value:
+			if not entry is Dictionary:
+				continue
+			var resource_id := str(entry.get("id", ""))
+			var ready_at := int(entry.get("ready_at_unix", 0))
+			if not resource_id.is_empty() and ready_at > now_unix and ready_at <= now_unix + 604800:
+				_renewable_resource_ready_at[resource_id] = ready_at
 
 	_discovered_creatures.clear()
 	var discovered_value = state.get("discovered_creatures", [])
@@ -768,6 +866,21 @@ func _is_saved_position_array(value: Variant) -> bool:
 
 func _position_from_save_array(value: Array) -> Vector3:
 	return Vector3(float(value[0]), float(value[1]), float(value[2]))
+
+
+func claim_renewable_resource(resource_id: String, cooldown_seconds: int) -> bool:
+	if resource_id.is_empty() or get_renewable_resource_remaining_seconds(resource_id) > 0:
+		return false
+	var safe_cooldown := clampi(cooldown_seconds, 60, 86400)
+	_renewable_resource_ready_at[resource_id] = int(Time.get_unix_time_from_system()) + safe_cooldown
+	return true
+
+
+func get_renewable_resource_remaining_seconds(resource_id: String) -> int:
+	if resource_id.is_empty():
+		return 0
+	var ready_at := int(_renewable_resource_ready_at.get(resource_id, 0))
+	return maxi(ready_at - int(Time.get_unix_time_from_system()), 0)
 
 
 func mark_resource_collected(resource_id: String) -> void:

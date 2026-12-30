@@ -31,7 +31,7 @@ The first vertical slice is a small frontier region containing:
 - A code-generated Rift Anchor that can be activated in-world.
 - A lightweight HUD showing the current objective, interaction prompt, resource pouch, and survival vitals.
 - A survival core tracking health, stamina, hunger, hydration, and body temperature. Running drains stamina; rest recovers it; hunger and hydration drain slowly; cold, heat, wind, and rain affect core temperature.
-- Three starter food rations and three clean-water portions per new expedition, consumed through desktop F/G or Android FOOD/WATER controls.
+- Three starter food rations and three clean-water portions per new expedition, plus renewable wild-berry bushes and rare clear springs. Gather with E/USE, eat rations or berries with F/FOOD, and drink clean water with G/WATER.
 - A title menu with three independent save slots, Continue, New Expedition, overwrite confirmation, and slot deletion.
 
 This is a foundation, not a claim that the full multi-planet game is already complete.
@@ -67,11 +67,11 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, 
 
 The game opens with a local expedition menu. It provides **Continue**, **New Expedition**, and **Save Slots**. Three independent local slots can hold separate worlds. Continue opens the most recently saved valid slot; Save Slots lets you load or delete a selected expedition. Starting a new expedition in an occupied slot requires an explicit overwrite confirmation.
 
-Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory, survival vitals, starter food/water stock, and Rift Anchor objective state.
+Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including forage), survival vitals, starter food/water stock, and Rift Anchor objective state.
 
 The previous single-save format is detected as a legacy expedition and copied into Slot 1 on first load; the original legacy file is left in place until Slot 1 is explicitly deleted. Starting a new expedition generates a new world seed. All saves stay on the device—there is no account or cloud sync.
 
-Procedural terrain and assets are regenerated from the selected world's seed. Detailed creature hunger/health, weather/time progression, future mission systems, and arbitrary player-built structures are not yet persisted. Renewable food/water gathering and crafting are the next survival slices; the current rations and clean water are limited starter supplies.
+Procedural terrain and assets are regenerated from the selected world's seed. Wild berry and clear-spring cooldowns are saved per source, so chunk reloads and application restarts do not reset their regrowth timers. Detailed creature hunger/health, weather/time progression, future mission systems, and arbitrary player-built structures are not yet persisted. Clothing/shelter protection, containers with capacity management, fishing, cooking, farming, and crafting remain future survival slices.
 
 ## Manual multi-platform builds
 
@@ -83,7 +83,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_smoke.gd`, and `tests/survival_vitals_smoke.gd` for a Godot 4.8-capable validation host; the persistence test also covers the three-slot manager and slot selection. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. All three test files are committed as source, but none has been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_smoke.gd`, `tests/survival_vitals_smoke.gd`, and `tests/renewable_gathering_smoke.gd` for a Godot 4.8-capable validation host; the persistence test also covers the three-slot manager and slot selection. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. All four test files are committed as source, but none has been executed in this environment. The renewable-gathering source test covers deterministic spawn output, safe-source types, cooldown claims, save restoration, and wild-food consumption. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 

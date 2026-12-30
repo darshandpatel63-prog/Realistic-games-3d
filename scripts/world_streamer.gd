@@ -1,6 +1,7 @@
 extends Node3D
 
 const ResourceNodeScript = preload("res://scripts/resource_node.gd")
+const RenewableGatherableScript = preload("res://scripts/renewable_gatherable.gd")
 const WildlifeBirdScript = preload("res://scripts/wildlife_bird.gd")
 const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
 const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
@@ -156,6 +157,7 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 	_create_chunk_nature(chunk, coordinate)
 	_create_chunk_wildlife(chunk, coordinate)
 	_create_chunk_resources(chunk, coordinate)
+	_create_chunk_gatherables(chunk, coordinate)
 	_create_chunk_creatures(chunk, coordinate)
 	add_child(chunk)
 	_chunks[coordinate] = chunk
@@ -541,6 +543,30 @@ func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
 		)
 		resource_node.position = spawn.get("local_position", Vector3.ZERO)
 		chunk.add_child(resource_node)
+
+func _create_chunk_gatherables(chunk: Node3D, coordinate: Vector2i) -> void:
+	if not is_instance_valid(_world_source) or not _world_source.has_method("get_chunk_gatherable_spawns"):
+		return
+	var spawns: Array = _world_source.call("get_chunk_gatherable_spawns", coordinate, chunk_size)
+	for spawn in spawns:
+		if not spawn is Dictionary:
+			continue
+		var gatherable_id := str(spawn.get("id", ""))
+		if gatherable_id.is_empty():
+			continue
+		var gatherable = RenewableGatherableScript.new()
+		gatherable.call(
+			"configure",
+			gatherable_id,
+			str(spawn.get("kind", "wild_food")),
+			str(spawn.get("label", "Forage")),
+			int(spawn.get("amount", 1)),
+			int(spawn.get("cooldown", 240)),
+			_world_source
+		)
+		gatherable.position = spawn.get("local_position", Vector3.ZERO)
+		chunk.add_child(gatherable)
+
 
 func get_loaded_chunk_count() -> int:
 	return _chunks.size()

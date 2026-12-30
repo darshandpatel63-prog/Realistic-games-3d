@@ -95,7 +95,7 @@ The game is developed as one repository and one coherent project. Each milestone
 
 ## Phase 06 — Survival and crafting
 
-### Survival core implemented in source; runtime acceptance pending
+### Survival and renewable gathering implemented in source; runtime acceptance pending
 - [x] Add a focused `SurvivalVitals` component for Health, Stamina, Hunger, Hydration, and Body Temperature.
 - [x] Drain stamina while sprinting, regenerate it while walking/resting, and prevent sprinting when exhausted or critically dehydrated/starving.
 - [x] Drain hunger and hydration gradually; low reserves reduce movement efficiency and eventually damage health.
@@ -105,8 +105,10 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add `tests/survival_vitals_smoke.gd` for drain, recovery, consumption, environment exposure, critical penalties, and state persistence.
 
 ### Remaining work
-- [ ] Execute survival and persistence smoke tests in a Godot 4.8 validation environment.
-- [ ] Add renewable wild food gathering, safe water sources, containers, and replenishment loops.
+- [ ] Execute survival, gathering, and persistence smoke tests in a Godot 4.8 validation environment.
+- [x] Add deterministic renewable wild-berry forage and rare clear-spring sources to streamed chunks; berry harvests restore as smaller food portions and springs refill clean-water portions.
+- [x] Persist per-source regrowth cooldowns in the active save slot so gathering remains consistent across chunk streaming and application restarts.
+- [x] Reuse the existing E/USE interaction and FOOD action; desktop F eats rations first, then wild berries, while G drinks clean water.
 - [ ] Add temperature protection from clothing, shelter, and equipment.
 - [ ] Add mining/gathering progression, fishing, cooking, farming, crafting, and reproducible recipes.
 - [ ] Balance survival drain and recovery rates on an actual Android device.
