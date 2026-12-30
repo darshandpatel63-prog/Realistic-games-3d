@@ -68,6 +68,9 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - `WorldStreamer` creates the generated resource nodes as children of their owning terrain chunk, so nodes are freed with the chunk. Node meshes use primitive spheres/cylinders and code-authored materials; luminous crystals use emission.
 - `ResourceNode` joins the shared interactable group and can be collected using the existing E/Use interaction. `WorldBuilder` remembers collected deterministic node IDs for the current running session, preventing reappearance when a chunk reloads. This is not disk persistence: collected IDs and the player's resource pouch currently reset when the game process starts again.
 - The player tracks iron, quartz, and lumen totals in memory and the HUD shows the current pouch. Crafting, storage slots, save/load, and resource respawn timers remain future work.
+- `EnvironmentAudio` synthesizes three mono PCM `AudioStreamWAV` loops in code (wind, forest rustle, rain) at 16 kHz. Volume targets blend from live wind strength, daylight, and weather; one shared positional player handles bird chirps to avoid creating one audio player per bird.
+- `WorldBuilder` deterministically chooses zero, one, or occasionally two songbirds per chunk using the world seed, regional moisture, temperature, elevation, and protected clearings. `WorldStreamer` attaches each bird to its owning chunk; unloading the chunk removes the bird actor.
+- `WildlifeBird` uses a low-poly code-generated body and animated wings, flies in a small orbit around its generated habitat point, and requests occasional spatial chirps through the environment controller. The first wildlife slice is ambient songbirds only: no capture, damage, flock AI, or predator/prey simulation yet.
 
 ## Rendering and performance
 
