@@ -63,6 +63,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - Deterministic species selection and chunk-owned habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
 - Small same-species groups of up to two creatures in suitable chunks, with stable per-chunk IDs and clustered spawn positions.
 - Graze/roam behavior, bounded habitat movement, and species-specific player sensing that triggers a flee response.
+- Deterministic chunk-local grass and alpine-moss food patches matched to the resident herbivore species; each patch has three servings and regrows after a short depletion period.
+- Hunger-driven seek-food, consume, and eat states. A chunk-local herd coordinator finds the nearest compatible available patch so creatures do not scan the full world every frame.
 - A lightweight per-chunk Herd Coordinator. When one creature detects the player, nearby group members within 26m receive an alarm and flee from the same threat.
 - Per-species observation range, observe interaction, and session-only Field Notes discovery records.
 - Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic spawns, species habitat constraints, group density, distinct Field Notes records, and herd alarm propagation.
@@ -71,7 +73,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
 - [ ] Validate actual creature visibility, herd response, and chunk unload/reload in a runnable build.
 - [ ] Validate interaction and flee behavior on a physical Android device.
-- [ ] Add food seeking, grazing resources, predator/prey relationships, and hunting.
+- [x] Add deterministic species-matched edible grass/alpine-moss patches, bounded foraging search, consumption, and timed regrowth.
+- [ ] Add predator/prey relationships and hunting.
 - [ ] Add capture/taming, bonding, training, and persistent creature records.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
@@ -113,6 +116,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - No mandatory online dependency for the base single-player game.
 
 ## Phase 13 — Optimization and platform readiness
+- [x] Add a manually triggered GitHub Actions workflow for Android ARM64 debug APK, Windows x86_64, and Linux x86_64 builds; no push/PR/schedule triggers.
+- [ ] Manually run each export and verify the resulting install/package on its target platform.
 - Android device tiers, adaptive resolution, LOD, batching, and memory budgets.
 - PC graphics settings and input profiles.
 - Save/load reliability, crash recovery, accessibility, and performance regression tests.
