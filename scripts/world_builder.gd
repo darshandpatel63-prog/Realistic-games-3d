@@ -126,10 +126,13 @@ func _create_terrain() -> void:
 func _terrain_color(height: float, normal: Vector3) -> Color:
 	var grass := Color(0.19, 0.32, 0.19)
 	var dry_grass := Color(0.39, 0.38, 0.24)
+	var sand := Color(0.48, 0.41, 0.30)
 	var rock := Color(0.36, 0.39, 0.39)
 	var high_stone := Color(0.63, 0.66, 0.64)
 
 	var color := grass.lerp(dry_grass, clampf((height + 1.0) / 19.0, 0.0, 0.72))
+	var shoreline_weight := 1.0 - clampf(absf(height + 3.8) / 2.3, 0.0, 1.0)
+	color = color.lerp(sand, shoreline_weight * 0.88)
 	if height > 13.0:
 		color = color.lerp(high_stone, clampf((height - 13.0) / 16.0, 0.0, 0.72))
 	if normal.y < 0.86:
@@ -202,9 +205,25 @@ func _create_forest() -> void:
 	foliage_mesh.top_radius = 0.035
 	foliage_mesh.height = 3.5
 	foliage_mesh.radial_segments = 7
-	var foliage_material := StandardMaterial3D.new()
-	foliage_material.vertex_color_use_as_albedo = true
-	foliage_material.roughness = 0.9
+	var foliage_shader := Shader.new()
+	foliage_shader.code = """
+shader_type spatial;
+render_mode cull_back;
+
+void vertex() {
+	float height_weight = clamp(UV.y, 0.0, 1.0);
+	float phase = TIME * 1.25 + VERTEX.y * 0.8;
+	VERTEX.x += sin(phase) * 0.10 * height_weight;
+	VERTEX.z += cos(phase * 0.72) * 0.035 * height_weight;
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.92;
+}
+"""
+	var foliage_material := ShaderMaterial.new()
+	foliage_material.shader = foliage_shader
 	foliage_mesh.material = foliage_material
 
 	var trunks := MultiMesh.new()
