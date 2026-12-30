@@ -1,0 +1,23 @@
+# Godot-generated files
+.godot/
+.import/
+.export/
+
+# Export and build outputs
+build/
+dist/
+exports/
+*.apk
+*.aab
+*.exe
+*.app
+*.pck
+
+# Operating system / editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
