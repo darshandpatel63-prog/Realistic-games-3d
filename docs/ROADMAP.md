@@ -62,10 +62,14 @@ The game is developed as one repository and one coherent project. Each milestone
 - Procedural head, tail, and four-leg animation; no imported rig, model, or animation.
 - Deterministic chunk-owned habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
 - Graze/roam behavior, bounded habitat movement, and close-player sensing that triggers a flee response.
+- Per-creature interaction range allows a player to record an observation before the animal's flee response makes close approach difficult.
 - Observe interaction and a session-only Field Notes species discovery record.
+- A headless smoke-test script at `tests/creature_ecology_smoke.gd` covers deterministic habitats, protected clearings, creature registration, observation range, one-time discovery, and flee state.
 
 ### Remaining work
-- [ ] Validate this first creature slice in Godot 4.8, including player observation, fleeing, and chunk unload/reload.
+- [ ] Run `godot --headless --path . --script res://tests/creature_ecology_smoke.gd` with Godot 4.8 and resolve any engine/parser/runtime errors.
+- [ ] Validate actual creature visibility and chunk unload/reload in the Godot editor.
+- [ ] Validate interaction and flee behavior on a physical Android device.
 - [ ] Add multiple species with distinct body plans, habitats, and behavior profiles.
 - [ ] Add food seeking, grazing resources, predator/prey relationships, and hunting.
 - [ ] Add social groups, herd response, and species-specific sensing.
