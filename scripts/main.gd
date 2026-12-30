@@ -14,6 +14,7 @@ func _ready() -> void:
 	world.name = "ProceduralFrontier"
 	add_child(world)
 	world.build_world()
+	environment_controller.set_world_reference(world)
 
 	var anchor_position := Vector3(42.0, world.get_height(42.0, -52.0), -52.0)
 	var anchor = world.spawn_rift_anchor(anchor_position)
@@ -24,6 +25,11 @@ func _ready() -> void:
 	player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
 	world.set_streaming_target(player)
 	environment_controller.set_follow_target(player)
+	environment_controller.wind_changed.connect(world.set_environment_wind)
+	world.set_environment_wind(
+		environment_controller.get_wind_strength(),
+		environment_controller.get_wind_direction()
+	)
 
 	var hud = GameHUDScript.new()
 	hud.name = "GameHUD"
