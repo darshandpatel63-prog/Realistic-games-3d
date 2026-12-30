@@ -24,6 +24,7 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
+- A first code-generated Mossback herbivore with deterministic habitat spawns, procedural quadruped animation, roaming, player-aware fleeing, and observe-based Field Notes species discovery.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
@@ -57,7 +58,7 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
 - Camera ray-query, procedural shaders, streamed chunk wiring, living-environment signals, wind-to-foliage shader parameters, climate calculation wiring, chunk resource spawning, chunk-owned vegetation/rock batching, procedural PCM audio setup, and chunk wildlife/audio links were checked by repository inspection.
-- **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. No runtime pass is claimed yet.
+- **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. Creature behavior, discovery, chunk lifecycle, and Android performance also still require runtime validation. No runtime pass is claimed yet.
 
 ## Development principles
 
@@ -71,6 +72,6 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 
 ## Status
 
-**Prototype stage — Phase 04 / living environment and streamed collectible mineral foundation.**
+**Prototype stage — Phase 05 started / one observable, roaming herbivore species added to the living world.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
