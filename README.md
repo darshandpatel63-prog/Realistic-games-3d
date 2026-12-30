@@ -17,7 +17,9 @@ The first vertical slice is a small frontier region containing:
 
 - Deterministic 64m terrain chunks with near/far mesh resolution and vertex-colour biome masks.
 - Instanced code-generated trees and rocks in the starting region.
-- A generated sky, directional sunlight, fog, and water.
+- A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
+- Procedural moving clouds plus scheduled clear, overcast, rain, and storm weather.
+- A player-following GPU rain effect and an in-game clock/weather indicator.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
@@ -50,7 +52,7 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 ## Verification status
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
-- Camera ray-query, procedural shader, and streamed chunk source wiring were checked by repository inspection.
+- Camera ray-query, procedural shaders, streamed chunk wiring, and the living-environment script connections were checked by repository inspection.
 - **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. No runtime pass is claimed yet.
 
 ## Development principles
@@ -65,6 +67,6 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 
 ## Status
 
-**Prototype stage — Phase 03 / streamed terrain foundation.**
+**Prototype stage — Phase 04 / day-night and dynamic weather foundation.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
