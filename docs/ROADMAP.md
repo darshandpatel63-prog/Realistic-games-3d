@@ -66,15 +66,18 @@ The game is developed as one repository and one coherent project. Each milestone
 - Deterministic chunk-local grass and alpine-moss food patches matched to the resident herbivore species; each patch has three servings and regrows after a short depletion period.
 - Hunger-driven seek-food, consume, and eat states. A chunk-local herd coordinator finds the nearest compatible available patch so creatures do not scan the full world every frame.
 - A lightweight per-chunk Herd Coordinator. When one creature detects the player, nearby group members within 26m receive an alarm and flee from the same threat.
+- Rare deterministic Shadeprowler predator spawns only in chunks with herbivores, positioned away from protected clearings and within a local hunting territory.
+- Code-generated Shadeprowler patrol, local prey lookup, bounded chase, timed bite attacks, and rest behaviour. The predator only hunts herbivores in its owning chunk.
+- Herbivore health, predator damage response, flee reaction when wounded, and removal from the active scene after three standard bites.
 - Per-species observation range, observe interaction, and session-only Field Notes discovery records.
-- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic spawns, species habitat constraints, group density, distinct Field Notes records, and herd alarm propagation.
+- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
 ### Remaining work
 - [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
 - [ ] Validate actual creature visibility, herd response, and chunk unload/reload in a runnable build.
 - [ ] Validate interaction and flee behavior on a physical Android device.
 - [x] Add deterministic species-matched edible grass/alpine-moss patches, bounded foraging search, consumption, and timed regrowth.
-- [ ] Add predator/prey relationships and hunting.
+- [x] Add rare local Shadeprowler predators, herbivore targeting, timed attacks, prey damage/fleeing, and defeat handling.
 - [ ] Add capture/taming, bonding, training, and persistent creature records.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
