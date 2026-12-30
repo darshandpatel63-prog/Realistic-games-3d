@@ -177,3 +177,10 @@ Every phase should include:
 ## Current prototype limitations
 
 The initial frontier is a single generated terrain region, not yet a streamed infinite world. The character is a code-generated placeholder mesh, not a final animated human model. Mobile touch movement and actions are scaffolded, but camera feel, UI scaling, and device performance still need physical-device validation.
+
+
+## Farming and food-choice implementation
+- Three fixed starter plots are code-generated beside the shelter and use the shared interactable system.
+- Plot state is owned by WorldBuilder and persisted as validated plot IDs with Unix planting/watering timestamps. Growth takes four minutes after watering and continues while the app is closed.
+- A crop consumes one starter/recovered seed and one clean-water portion, then harvest returns two vegetable servings and one seed.
+- The FOOD action prioritises vegetables and gathered berries before ration and cooked fish. Hunting, fishing, and meat are optional activities, not survival gates. No dietary identity question or forced choice is presented.

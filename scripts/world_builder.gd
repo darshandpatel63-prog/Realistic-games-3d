@@ -4,6 +4,7 @@ const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
 const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
+const FarmPlotScript = preload("res://scripts/farm_plot.gd")
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -22,6 +23,7 @@ var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
 var _resource_mining_hits: Dictionary = {}
 var _renewable_resource_ready_at: Dictionary = {}
+var _farm_crop_records: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
@@ -36,6 +38,7 @@ func build_world() -> void:
 	_create_survival_shelter()
 	_create_tool_workbench()
 	_create_cooking_campfire()
+	_create_starter_farm()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -792,6 +795,7 @@ func get_persistent_state() -> Dictionary:
 		"collected_resource_ids": collected_ids,
 		"resource_mining_progress": mining_records,
 		"renewable_resource_cooldowns": renewable_records,
+		"farm_crop_records": _farm_crop_records.duplicate(true),
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
 		"transported_creatures": transported_records
@@ -836,6 +840,18 @@ func load_persistent_state(state: Dictionary) -> bool:
 			var ready_at := int(entry.get("ready_at_unix", 0))
 			if not resource_id.is_empty() and ready_at > now_unix and ready_at <= now_unix + 604800:
 				_renewable_resource_ready_at[resource_id] = ready_at
+
+	_farm_crop_records.clear()
+	var farm_value = state.get("farm_crop_records", {})
+	if farm_value is Dictionary:
+		for plot_id_value in farm_value:
+			var plot_id := str(plot_id_value)
+			var crop_value = farm_value[plot_id_value]
+			if plot_id in ["starter_plot_1", "starter_plot_2", "starter_plot_3"] and crop_value is Dictionary:
+				var planted_at := int(crop_value.get("planted_at_unix", 0))
+				var watered_at := int(crop_value.get("watered_at_unix", 0))
+				if planted_at > 0 and planted_at <= now_unix and watered_at >= 0 and watered_at <= now_unix:
+					_farm_crop_records[plot_id] = {"planted_at_unix": planted_at, "watered_at_unix": watered_at}
 
 	_discovered_creatures.clear()
 	var discovered_value = state.get("discovered_creatures", [])
@@ -1284,6 +1300,51 @@ func _create_cooking_campfire() -> void:
 	campfire.name = "FrontierCookingCampfire"
 	campfire.position = Vector3(-2.4, get_height(-2.4, -6.2), -6.2)
 	add_child(campfire)
+
+
+func _create_starter_farm() -> void:
+	# Three small, code-generated plots beside the frontier camp.
+	for plot_index in range(3):
+		var plot := FarmPlotScript.new()
+		plot.name = "StarterFarmPlot_%d" % (plot_index + 1)
+		var x := -11.0 + float(plot_index) * 2.35
+		var z := -8.9
+		plot.position = Vector3(x, get_height(x, z) + 0.04, z)
+		plot.call("configure", "starter_plot_%d" % (plot_index + 1), self)
+		add_child(plot)
+
+
+func get_farm_crop_record(plot_id: String) -> Dictionary:
+	return (_farm_crop_records.get(plot_id, {}) as Dictionary).duplicate(true)
+
+
+func plant_farm_crop(plot_id: String) -> bool:
+	if plot_id not in ["starter_plot_1", "starter_plot_2", "starter_plot_3"] or _farm_crop_records.has(plot_id):
+		return false
+	_farm_crop_records[plot_id] = {"planted_at_unix": int(Time.get_unix_time_from_system()), "watered_at_unix": 0}
+	return true
+
+
+func water_farm_crop(plot_id: String) -> bool:
+	if not _farm_crop_records.has(plot_id):
+		return false
+	var record: Dictionary = _farm_crop_records[plot_id]
+	if int(record.get("watered_at_unix", 0)) > 0:
+		return false
+	record["watered_at_unix"] = int(Time.get_unix_time_from_system())
+	_farm_crop_records[plot_id] = record
+	return true
+
+
+func harvest_farm_crop(plot_id: String) -> bool:
+	if not _farm_crop_records.has(plot_id):
+		return false
+	var record: Dictionary = _farm_crop_records[plot_id]
+	var watered_at := int(record.get("watered_at_unix", 0))
+	if watered_at <= 0 or int(Time.get_unix_time_from_system()) < watered_at + 240:
+		return false
+	_farm_crop_records.erase(plot_id)
+	return true
 
 
 func _create_water() -> void:

@@ -32,7 +32,7 @@ The first vertical slice is a small frontier region containing:
 - A lightweight HUD showing the current objective, interaction prompt, resource pouch, and survival vitals.
 - A survival core tracking health, stamina, hunger, hydration, and body temperature. Running drains stamina; rest recovers it; hunger and hydration drain slowly; cold, heat, wind, and rain affect core temperature. A starter Trail Cloak reduces cold exposure, while the code-generated Wayfarer Shelter blocks much of the wind/rain and moderates heat.
 - Mining requires repeated E/USE strikes: iron takes two, quartz three, and rare Lumen four with a Stone Pickaxe. A Frontier Workbench near the starting shelter upgrades the pickaxe to Iron (6 Iron + 3 Quartz) and then Crystal (10 Iron + 6 Quartz + 2 Lumen). Stronger pickaxes reduce the number of strikes; partial mining and tool tier are saved.
-- Three starter food rations and three clean-water portions per new expedition, plus renewable wild-berry bushes, rare clear springs, and coastal fishing spots. Gather with E/USE, cook raw fish at the campfire, eat cooked food or berries with F/FOOD, and drink clean water with G/WATER.
+- Three starter food rations, three clean-water portions, and three crop seeds per new expedition. A three-bed starter farm supports planting, watering, four-minute crop growth (continues while the game is closed), and harvesting two vegetables plus one seed. Renewable wild berries, clear springs, and coastal fishing remain available. F/FOOD prioritizes plant-based vegetables and berries before rations or fish; hunting and meat are never required for survival progression.
 - A title menu with three independent save slots, Continue, New Expedition, overwrite confirmation, and slot deletion.
 
 This is a foundation, not a claim that the full multi-planet game is already complete.
@@ -55,7 +55,7 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Interact / mine / workbench / fish / cook | E |
 | Capture / release a calm wild creature | C |
 | Train a nearby bonded companion | T |
-| Eat the best available cooked fish / ration / berries | F |
+| Eat available food (plant-based food is prioritised) | F |
 | Drink clean water | G |
 | Save game | F5 |
 | Switch first/third person | V |

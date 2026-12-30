@@ -169,3 +169,13 @@ The game is developed as one repository and one coherent project. Each milestone
 - Do not add imported model packs as a shortcut. All 3D geometry must remain generated from code.
 - Only add native Rust/C++ components after profiling demonstrates a real bottleneck.
 - A roadmap checkbox is not complete until the feature works in a runnable build.
+
+
+## Phase — Farming and food choice
+- [x] Add three code-generated starter crop beds near the frontier camp.
+- [x] Plant seeds, water crops using clean water, and grow crops over four real-world minutes.
+- [x] Preserve planted/watered crop timestamps in world saves so growth continues while offline.
+- [x] Harvest two fresh vegetables and one replacement seed per mature crop.
+- [x] Add vegetables to survival nutrition and prioritise plant-based food when using the shared FOOD action.
+- [x] Keep fishing and cooking optional; no hunting or meat consumption is required to survive.
+- [ ] Validate crop visuals, save/load and interaction on Godot 4.8 and Android.

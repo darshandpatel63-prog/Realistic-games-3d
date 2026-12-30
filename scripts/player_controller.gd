@@ -39,7 +39,7 @@ var _coyote_timer := 0.0
 var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
-var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3}
+var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "crop_seed": 3}
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
@@ -125,14 +125,15 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water"]:
-			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food"]:
+			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water", "crop_seed"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
 				_resource_inventory[resource_kind] = amount
 	else:
 		_resource_inventory["food_ration"] = 3
 		_resource_inventory["clean_water"] = 3
+		_resource_inventory["crop_seed"] = 3
 
 	var survival_value = state.get("survival_vitals", {})
 	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
@@ -461,7 +462,38 @@ func _get_capsule_release_position() -> Vector3:
 func eat_ration() -> void:
 	if not is_instance_valid(_survival_vitals):
 		return
-	if int(_resource_inventory.get("cooked_fish", 0)) > 0:
+	# Plant-based foods are checked first, so hunting/fishing is never required.
+	if get_resource_count("farm_food") > 0:
+		if not _survival_vitals.consume_farm_food():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("farm_food", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "FRESH VEGETABLES EATEN  /  HUNGER +40")
+		_update_survival_hud(true)
+		return
+	if get_resource_count("wild_food") > 0:
+		if not _survival_vitals.consume_foraged_food():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("wild_food", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "WILD BERRIES EATEN  /  HUNGER +28")
+		_update_survival_hud(true)
+		return
+	if get_resource_count("food_ration") > 0:
+		if not _survival_vitals.consume_ration():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("food_ration", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "FOOD RATION USED  /  HUNGER +42")
+		_update_survival_hud(true)
+		return
+	if get_resource_count("cooked_fish") > 0:
 		if not _survival_vitals.consume_cooked_fish():
 			if is_instance_valid(_hud):
 				_hud.call("show_message", "HUNGER IS ALREADY FULL")
@@ -471,31 +503,34 @@ func eat_ration() -> void:
 			_hud.call("show_message", "COOKED FISH EATEN  /  HUNGER +52")
 		_update_survival_hud(true)
 		return
-
-	var ration_count := int(_resource_inventory.get("food_ration", 0))
-	if ration_count > 0:
-		if not _survival_vitals.consume_ration():
-			if is_instance_valid(_hud):
-				_hud.call("show_message", "HUNGER IS ALREADY FULL")
-			return
-		consume_resource("food_ration", 1)
-		if is_instance_valid(_hud):
-			_hud.call("show_message", "FOOD RATION USED  /  HUNGER RESTORED")
-		_update_survival_hud(true)
-		return
-
-	if int(_resource_inventory.get("wild_food", 0)) < 1:
-		if is_instance_valid(_hud):
-			_hud.call("show_message", "NO FOOD  /  SEARCH FOR WILD BERRY BUSHES")
-		return
-	if not _survival_vitals.consume_foraged_food():
-		if is_instance_valid(_hud):
-			_hud.call("show_message", "HUNGER IS ALREADY FULL")
-		return
-	consume_resource("wild_food", 1)
 	if is_instance_valid(_hud):
-		_hud.call("show_message", "WILD BERRIES EATEN  /  HUNGER RESTORED")
-	_update_survival_hud(true)
+		_hud.call("show_message", "NO FOOD  /  GROW CROPS OR GATHER BERRIES")
+
+
+func plant_crop_seed() -> bool:
+	if not consume_resource("crop_seed", 1):
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO CROP SEEDS  /  HARVEST A MATURE CROP")
+		return false
+	return true
+
+
+func water_crop() -> bool:
+	if not consume_resource("clean_water", 1):
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO WATER  /  GATHER FROM A CLEAR SPRING")
+		return false
+	return true
+
+
+func harvest_crop() -> void:
+	notify_resource_collected("farm_food", "Fresh Vegetables", 2)
+	notify_resource_collected("crop_seed", "Crop Seeds", 1)
+
+
+func notify_farm_message(message: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "FARM  /  " + message)
 
 
 func cook_fish() -> bool:
@@ -591,9 +626,11 @@ func _format_resource_inventory() -> String:
 		"wild_food": "BERRIES",
 		"raw_fish": "RAW FISH",
 		"cooked_fish": "COOKED FISH",
-		"clean_water": "WATER"
+		"clean_water": "WATER",
+		"crop_seed": "SEEDS",
+		"farm_food": "VEGETABLES"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
