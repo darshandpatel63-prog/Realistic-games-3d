@@ -119,9 +119,10 @@ func notify_creature_bonded(creature_name: String, total_bonded: int) -> void:
 		_hud.call("show_message", "%s TRUSTED YOU  /  COMPANION BONDED" % creature_name.to_upper())
 
 
-func notify_companion_ready(creature_name: String) -> void:
+func notify_companion_command(creature_name: String, following: bool) -> void:
 	if is_instance_valid(_hud):
-		_hud.call("show_message", "%s IS ALREADY YOUR COMPANION" % creature_name.to_upper())
+		var command_status := "FOLLOWING YOU" if following else "STAYING HERE"
+		_hud.call("show_message", "COMPANION %s  /  %s" % [creature_name.to_upper(), command_status])
 
 
 func get_resource_count(resource_kind: String) -> int:

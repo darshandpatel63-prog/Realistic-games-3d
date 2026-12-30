@@ -1,6 +1,6 @@
 extends Node3D
 
-enum Behavior { GRAZE, ROAM, FLEE, SEEK_FOOD, EAT, FOLLOW }
+enum Behavior { GRAZE, ROAM, FLEE, SEEK_FOOD, EAT, FOLLOW, STAY }
 
 const CHUNK_EDGE := 64.0
 
@@ -34,6 +34,7 @@ var _bond_progress := 0
 var _bond_required := 2
 var _calm_timer := 0.0
 var _is_tamed := false
+var _companion_stays := false
 var _is_dead := false
 var _bond_marker: MeshInstance3D
 var _clock := 0.0
@@ -122,7 +123,7 @@ func _exit_tree() -> void:
 
 func get_interaction_label() -> String:
 	if _is_tamed:
-		return "Call companion %s" % _species_name
+		return "Ask %s to follow" % _species_name if _companion_stays else "Ask %s to stay" % _species_name
 	return "Offer Lumen Crystal to %s (%d/%d)" % [_species_name, _bond_progress, _bond_required]
 
 
@@ -140,6 +141,10 @@ func get_required_bond_feeds() -> int:
 
 func is_tamed() -> bool:
 	return _is_tamed
+
+
+func is_companion_staying() -> bool:
+	return _companion_stays
 
 
 func is_available_prey() -> bool:
@@ -173,8 +178,14 @@ func interact(actor: Node) -> void:
 		actor.call("notify_creature_observed", _species_name, newly_discovered, total_records)
 
 	if _is_tamed:
-		if actor.has_method("notify_companion_ready"):
-			actor.call("notify_companion_ready", _species_name)
+		_companion_stays = not _companion_stays
+		if _companion_stays:
+			_state = Behavior.STAY
+			_roam_target = position
+		else:
+			_state = Behavior.FOLLOW
+		if actor.has_method("notify_companion_command"):
+			actor.call("notify_companion_command", _species_name, not _companion_stays)
 		return
 
 	if not actor.has_method("consume_resource") or not bool(actor.call("consume_resource", "lumen_crystal", 1)):
@@ -352,8 +363,17 @@ func _update_behavior(delta: float) -> void:
 func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3) -> void:
 	var to_player := Vector3(player_local.x - position.x, 0.0, player_local.z - position.z)
 	var distance := to_player.length()
+	if _companion_stays:
+		_state = Behavior.STAY
+		_roam_target = position
+		if distance > 0.1:
+			var look_direction := to_player.normalized()
+			var facing := atan2(-look_direction.x, -look_direction.z)
+			_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
+		_update_ground_height(delta, chunk)
+		return
 	if distance <= 3.1:
-		_state = Behavior.GRAZE
+		_state = Behavior.FOLLOW
 		_roam_target = position
 		_update_ground_height(delta, chunk)
 		return

@@ -245,6 +245,19 @@ func _run() -> void:
 		_check(int(world.call("get_tamed_creature_count")) == 1, "World session counts one bonded companion")
 		_check(int(bond_probe.call("get_resource_count", "lumen_crystal")) == 0, "Successful bonding consumes the required Lumen crystals")
 		_check(not bool(creature.call("is_available_prey")), "Bonded Mossback is excluded from predator prey selection")
+		_check(creature.call("get_interaction_label") == "Ask Mossback to stay", "Following companion prompt offers the Stay command")
+		creature.call("interact", bond_probe)
+		_check(bool(creature.call("is_companion_staying")), "Companion interaction switches Follow to Stay")
+		_check(int(creature.get("_state")) == 6, "Stay command enters the dedicated STAY behavior")
+		_check(creature.call("get_interaction_label") == "Ask Mossback to follow", "Staying companion prompt offers the Follow command")
+		player_target.global_position = creature.global_position + Vector3(5.0, 0.0, 0.0)
+		creature.call("_update_behavior", 0.016)
+		_check(int(creature.get("_state")) == 6, "A Stay companion remains in place while the player moves nearby")
+		creature.call("interact", bond_probe)
+		_check(not bool(creature.call("is_companion_staying")), "Second companion interaction switches Stay back to Follow")
+		_check(creature.call("get_interaction_label") == "Ask Mossback to stay", "Following companion prompt updates after the command toggle")
+		creature.call("_update_behavior", 0.016)
+		_check(int(creature.get("_state")) == 5, "Follow command restores the FOLLOW behavior")
 
 		var ridge_bond_probe = PlayerControllerScript.new()
 		ridge_bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
@@ -273,6 +286,7 @@ func _run() -> void:
 		await process_frame
 		_check(bool(restored_companion.call("is_tamed")), "Tamed ownership is restored when a chunk recreates its creature")
 		_check(not bool(restored_companion.call("is_available_prey")), "Restored companion remains protected from predator targeting")
+		_check(not bool(restored_companion.call("is_companion_staying")), "A recreated companion safely defaults to Follow mode")
 
 		player_target.global_position = creature.global_position + Vector3(5.0, 0.0, 0.0)
 		creature.call("_update_behavior", 0.016)
