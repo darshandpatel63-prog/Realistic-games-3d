@@ -1,6 +1,6 @@
 extends Node3D
 
-enum Behavior { GRAZE, ROAM, FLEE, SEEK_FOOD, EAT }
+enum Behavior { GRAZE, ROAM, FLEE, SEEK_FOOD, EAT, FOLLOW }
 
 const CHUNK_EDGE := 64.0
 
@@ -30,7 +30,12 @@ var _food_target: Node3D
 var _hunger := 0.42
 var _food_search_timer := 4.0
 var _health := 3.0
+var _bond_progress := 0
+var _bond_required := 2
+var _calm_timer := 0.0
+var _is_tamed := false
 var _is_dead := false
+var _bond_marker: MeshInstance3D
 var _clock := 0.0
 var _gait_phase := 0.0
 var _body_root: Node3D
@@ -65,6 +70,7 @@ func _apply_species_profile(species_id: String) -> void:
 	_species_id = species_id if species_id == "ridgehorn" else "mossback"
 	if _species_id == "ridgehorn":
 		_species_name = "Ridgehorn"
+		_bond_required = 3
 		_observation_range = 20.0
 		alert_radius = 18.0
 		flee_speed = 6.1
@@ -77,6 +83,7 @@ func _apply_species_profile(species_id: String) -> void:
 		_habitat_max_slope = 7.2
 	else:
 		_species_name = "Mossback"
+		_bond_required = 2
 		_observation_range = 16.0
 		alert_radius = 14.0
 		flee_speed = 4.8
@@ -99,6 +106,11 @@ func _ready() -> void:
 	position = _home_position
 	_roam_target = _home_position
 	_state = Behavior.GRAZE
+	if is_instance_valid(_world) and _world.has_method("is_creature_tamed"):
+		_is_tamed = bool(_world.call("is_creature_tamed", wildlife_id))
+	if _is_tamed:
+		_bond_progress = _bond_required
+		_apply_bonded_marker()
 	if is_instance_valid(_herd_controller) and _herd_controller.has_method("register_creature"):
 		_herd_controller.call("register_creature", self)
 
@@ -109,19 +121,33 @@ func _exit_tree() -> void:
 
 
 func get_interaction_label() -> String:
-	return "Observe %s" % _species_name
+	if _is_tamed:
+		return "Call companion %s" % _species_name
+	return "Offer Lumen Crystal to %s (%d/%d)" % [_species_name, _bond_progress, _bond_required]
 
 
 func get_interaction_range() -> float:
 	return _observation_range
 
 
+func get_bond_progress() -> int:
+	return _bond_progress
+
+
+func get_required_bond_feeds() -> int:
+	return _bond_required
+
+
+func is_tamed() -> bool:
+	return _is_tamed
+
+
 func is_available_prey() -> bool:
-	return not _is_dead and _health > 0.0 and is_inside_tree()
+	return not _is_dead and not _is_tamed and _health > 0.0 and is_inside_tree()
 
 
 func receive_predator_attack(predator_world_position: Vector3, damage: float = 1.0) -> void:
-	if _is_dead or damage <= 0.0:
+	if _is_dead or _is_tamed or damage <= 0.0:
 		return
 	_health = maxf(_health - damage, 0.0)
 	if _health <= 0.0:
@@ -145,6 +171,63 @@ func interact(actor: Node) -> void:
 	var total_records := int(_world.call("get_discovered_creature_count"))
 	if actor.has_method("notify_creature_observed"):
 		actor.call("notify_creature_observed", _species_name, newly_discovered, total_records)
+
+	if _is_tamed:
+		if actor.has_method("notify_companion_ready"):
+			actor.call("notify_companion_ready", _species_name)
+		return
+
+	if not actor.has_method("consume_resource") or not bool(actor.call("consume_resource", "lumen_crystal", 1)):
+		if actor.has_method("notify_creature_bond_need"):
+			actor.call("notify_creature_bond_need", _species_name)
+		return
+
+	_bond_progress = mini(_bond_progress + 1, _bond_required)
+	_calm_timer = 12.0
+	_state = Behavior.GRAZE
+	_roam_target = position
+	_state_timer = 2.0
+
+	if _bond_progress >= _bond_required:
+		var registered := bool(_world.call(
+			"register_tamed_creature",
+			wildlife_id,
+			_species_id,
+			_species_name
+		))
+		_is_tamed = registered or bool(_world.call("is_creature_tamed", wildlife_id))
+		if _is_tamed:
+			_apply_bonded_marker()
+			if actor.has_method("notify_creature_bonded"):
+				actor.call("notify_creature_bonded", _species_name, int(_world.call("get_tamed_creature_count")))
+			return
+
+	if actor.has_method("notify_creature_bond_progress"):
+		actor.call("notify_creature_bond_progress", _species_name, _bond_progress, _bond_required)
+
+
+func _apply_bonded_marker() -> void:
+	if is_instance_valid(_bond_marker) or not is_instance_valid(_head_pivot):
+		return
+	var sigil_mesh := SphereMesh.new()
+	sigil_mesh.radius = 0.075
+	sigil_mesh.height = 0.10
+	sigil_mesh.radial_segments = 8
+	sigil_mesh.rings = 5
+	_bond_marker = MeshInstance3D.new()
+	_bond_marker.name = "BondedLumenSigil"
+	_bond_marker.mesh = sigil_mesh
+	var sigil_material := StandardMaterial3D.new()
+	sigil_material.albedo_color = Color(0.18, 0.86, 0.96)
+	sigil_material.emission_enabled = true
+	sigil_material.emission = Color(0.08, 0.58, 0.82)
+	sigil_material.emission_energy_multiplier = 1.25
+	sigil_material.roughness = 0.28
+	_bond_marker.material_override = sigil_material
+	_bond_marker.position = Vector3(0.0, 0.30, -0.32)
+	_head_pivot.add_child(_bond_marker)
+
+
 
 
 func _process(delta: float) -> void:
