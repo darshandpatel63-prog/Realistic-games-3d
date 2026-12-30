@@ -232,6 +232,70 @@ func get_chunk_creature_spawns(coordinate: Vector2i, chunk_size: float) -> Array
 
 	return spawns
 
+func get_chunk_food_spawns(
+	coordinate: Vector2i,
+	chunk_size: float,
+	species_id: String,
+	herd_center: Vector3
+) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	if species_id not in ["mossback", "ridgehorn"]:
+		return spawns
+
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 47231 + coordinate.y * 92821 + 318773
+	rng.seed = int(abs(seed_value))
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	var min_height := 12.0 if species_id == "ridgehorn" else -0.1
+	var max_height := 48.0 if species_id == "ridgehorn" else 32.0
+	var min_temperature := 2.0 if species_id == "ridgehorn" else 7.0
+	var max_temperature := 24.0 if species_id == "ridgehorn" else 31.0
+	var min_moisture := 0.0 if species_id == "ridgehorn" else 0.22
+	var max_slope := 7.2 if species_id == "ridgehorn" else 4.2
+	var food_kind := "alpine_moss" if species_id == "ridgehorn" else "grass"
+
+	for patch_index in range(2):
+		var placed := false
+		for attempt in range(14):
+			var local_x := clampf(herd_center.x + rng.randf_range(-14.0, 14.0), 7.0, chunk_size - 7.0)
+			var local_z := clampf(herd_center.z + rng.randf_range(-14.0, 14.0), 7.0, chunk_size - 7.0)
+			var world_x := origin_x + local_x
+			var world_z := origin_z + local_z
+			if Vector2(world_x, world_z).length() < 34.0:
+				continue
+			if Vector2(world_x - 42.0, world_z + 52.0).length() < 20.0:
+				continue
+
+			var height := get_height(world_x, world_z)
+			if height < min_height or height > max_height:
+				continue
+			var temperature := get_temperature_celsius(world_x, height, world_z)
+			if temperature < min_temperature or temperature > max_temperature:
+				continue
+			if get_moisture(world_x, world_z) < min_moisture:
+				continue
+
+			var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+			var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+			if maxf(slope_x, slope_z) > max_slope:
+				continue
+
+			spawns.append({
+				"id": "%d:%d:%s:food:%d" % [coordinate.x, coordinate.y, species_id, patch_index],
+				"kind": food_kind,
+				"local_position": Vector3(local_x, height, local_z)
+			})
+			placed = true
+			break
+
+		if not placed and spawns.is_empty():
+			return spawns
+
+	return spawns
+
+
+
 func discover_creature(species_id: String, display_name: String) -> bool:
 	if species_id.is_empty() or display_name.is_empty():
 		return false
