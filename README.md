@@ -42,8 +42,10 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Jump | Space |
 | Interact | E |
 | Switch first/third person | V |
+| Decrease look sensitivity | [ |
+| Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use, and View controls. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and LOOK+ controls. Drag on the right side of the screen to look around.
 
 ## Development principles
 
@@ -57,6 +59,6 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, and View control
 
 ## Status
 
-**Prototype stage — Phase 01 / first playable frontier slice.**
+**Prototype stage — Phase 02 / player feel and world-quality pass.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
