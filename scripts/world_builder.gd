@@ -305,6 +305,56 @@ func get_chunk_food_spawns(
 
 
 
+func get_chunk_predator_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var prey_spawns: Array[Dictionary] = get_chunk_creature_spawns(coordinate, chunk_size)
+	if prey_spawns.is_empty():
+		return spawns
+
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 39119 + coordinate.y * 72431 + 660451
+	rng.seed = int(abs(seed_value))
+	if rng.randf() > 0.38:
+		return spawns
+
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	var prey_home: Vector3 = prey_spawns[0].get("local_position", Vector3.ZERO)
+	for attempt in range(16):
+		var local_x := clampf(prey_home.x + rng.randf_range(-16.0, 16.0), 8.0, chunk_size - 8.0)
+		var local_z := clampf(prey_home.z + rng.randf_range(-16.0, 16.0), 8.0, chunk_size - 8.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		var local_offset := Vector2(local_x - prey_home.x, local_z - prey_home.z).length()
+		if local_offset < 9.0 or local_offset > 22.0:
+			continue
+		if Vector2(world_x, world_z).length() < 38.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 22.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		if height < -1.0 or height > 46.0:
+			continue
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		if temperature < -2.0 or temperature > 34.0:
+			continue
+		var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+		if maxf(slope_x, slope_z) > 9.0:
+			continue
+
+		spawns.append({
+			"id": "%d:%d:shadeprowler:0" % [coordinate.x, coordinate.y],
+			"species": "shadeprowler",
+			"seed": rng.randi(),
+			"local_position": Vector3(local_x, height, local_z)
+		})
+		return spawns
+
+	return spawns
+
+
 func discover_creature(species_id: String, display_name: String) -> bool:
 	if species_id.is_empty() or display_name.is_empty():
 		return false
