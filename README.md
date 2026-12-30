@@ -19,7 +19,8 @@ The first vertical slice is a small frontier region containing:
 - Instanced code-generated trees and rocks in the starting region.
 - A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
 - Procedural moving clouds plus scheduled clear, overcast, rain, and storm weather.
-- A player-following GPU rain effect and an in-game clock/weather indicator.
+- A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
+- Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
@@ -52,7 +53,7 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 ## Verification status
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
-- Camera ray-query, procedural shaders, streamed chunk wiring, and the living-environment script connections were checked by repository inspection.
+- Camera ray-query, procedural shaders, streamed chunk wiring, living-environment signals, wind-to-foliage shader parameters, and climate calculation wiring were checked by repository inspection.
 - **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. No runtime pass is claimed yet.
 
 ## Development principles
@@ -67,6 +68,6 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 
 ## Status
 
-**Prototype stage — Phase 04 / day-night and dynamic weather foundation.**
+**Prototype stage — Phase 04 / living environment, weather-driven wind, and climate foundation.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
