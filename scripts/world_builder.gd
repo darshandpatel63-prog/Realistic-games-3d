@@ -161,44 +161,76 @@ func get_chunk_creature_spawns(coordinate: Vector2i, chunk_size: float) -> Array
 	rng.seed = int(abs(seed_value))
 	var origin_x := float(coordinate.x) * chunk_size
 	var origin_z := float(coordinate.y) * chunk_size
-	var regional_moisture := (_detail_noise.get_noise_2d(origin_x * 0.31 + 381.0, origin_z * 0.31 - 147.0) + 1.0) * 0.5
-	if rng.randf() > clampf(0.28 + regional_moisture * 0.36, 0.28, 0.64):
+	var center_x := origin_x + chunk_size * 0.5
+	var center_z := origin_z + chunk_size * 0.5
+	var regional_moisture := get_moisture(center_x, center_z)
+	if rng.randf() > clampf(0.24 + regional_moisture * 0.42, 0.24, 0.66):
 		return spawns
 
-	for attempt in range(12):
-		var local_x := rng.randf_range(9.0, chunk_size - 9.0)
-		var local_z := rng.randf_range(9.0, chunk_size - 9.0)
-		var world_x := origin_x + local_x
-		var world_z := origin_z + local_z
-		if Vector2(world_x, world_z).length() < 34.0:
-			continue
-		if Vector2(world_x - 42.0, world_z + 52.0).length() < 20.0:
-			continue
+	var regional_height := get_height(center_x, center_z)
+	var regional_temperature := get_temperature_celsius(center_x, regional_height, center_z)
+	var ridgehorn_chance := clampf((regional_height - 5.0) / 24.0, 0.0, 0.48)
+	if regional_temperature < 13.0:
+		ridgehorn_chance = minf(ridgehorn_chance + 0.16, 0.62)
+	var species_id := "ridgehorn" if rng.randf() < ridgehorn_chance else "mossback"
+	var target_count := 1
+	if regional_moisture > 0.50 and rng.randf() > 0.78:
+		target_count = 2
 
-		var height := get_height(world_x, world_z)
-		if height < 0.0 or height > 27.0:
-			continue
-		var temperature := get_temperature_celsius(world_x, height, world_z)
-		if temperature < 9.0 or temperature > 30.0:
-			continue
-		var moisture := (_detail_noise.get_noise_2d(world_x * 0.52 + 381.0, world_z * 0.52 - 147.0) + 1.0) * 0.5
-		if moisture < 0.22:
-			continue
-		var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
-		var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
-		if maxf(slope_x, slope_z) > 4.2:
-			continue
+	for creature_index in range(target_count):
+		var placed := false
+		for attempt in range(12):
+			var local_x: float
+			var local_z: float
+			if spawns.is_empty():
+				local_x = rng.randf_range(9.0, chunk_size - 9.0)
+				local_z = rng.randf_range(9.0, chunk_size - 9.0)
+			else:
+				var leader_position: Vector3 = spawns[0].get("local_position", Vector3.ZERO)
+				local_x = clampf(leader_position.x + rng.randf_range(-6.0, 6.0), 9.0, chunk_size - 9.0)
+				local_z = clampf(leader_position.z + rng.randf_range(-6.0, 6.0), 9.0, chunk_size - 9.0)
 
-		spawns.append({
-			"id": "%d:%d:mossback:0" % [coordinate.x, coordinate.y],
-			"species": "mossback",
-			"seed": rng.randi(),
-			"local_position": Vector3(local_x, height, local_z)
-		})
-		break
+			var world_x := origin_x + local_x
+			var world_z := origin_z + local_z
+			if Vector2(world_x, world_z).length() < 34.0:
+				continue
+			if Vector2(world_x - 42.0, world_z + 52.0).length() < 20.0:
+				continue
+
+			var height := get_height(world_x, world_z)
+			var temperature := get_temperature_celsius(world_x, height, world_z)
+			var moisture := get_moisture(world_x, world_z)
+			var min_height := 12.0 if species_id == "ridgehorn" else -0.1
+			var max_height := 48.0 if species_id == "ridgehorn" else 32.0
+			var min_temperature := 2.0 if species_id == "ridgehorn" else 7.0
+			var max_temperature := 24.0 if species_id == "ridgehorn" else 31.0
+			var min_moisture := 0.0 if species_id == "ridgehorn" else 0.22
+			var max_slope := 7.2 if species_id == "ridgehorn" else 4.2
+			if height < min_height or height > max_height:
+				continue
+			if temperature < min_temperature or temperature > max_temperature:
+				continue
+			if moisture < min_moisture:
+				continue
+
+			var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+			var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+			if maxf(slope_x, slope_z) > max_slope:
+				continue
+
+			spawns.append({
+				"id": "%d:%d:%s:%d" % [coordinate.x, coordinate.y, species_id, creature_index],
+				"species": species_id,
+				"seed": rng.randi(),
+				"local_position": Vector3(local_x, height, local_z)
+			})
+			placed = true
+			break
+
+		if not placed and spawns.is_empty():
+			return spawns
 
 	return spawns
-
 
 func discover_creature(species_id: String, display_name: String) -> bool:
 	if species_id.is_empty() or display_name.is_empty():
@@ -255,6 +287,11 @@ func _configure_noise() -> void:
 	_climate_noise.frequency = 0.0017
 	_climate_noise.fractal_octaves = 3
 	_climate_noise.fractal_gain = 0.52
+
+
+func get_moisture(world_x: float, world_z: float) -> float:
+	return (_detail_noise.get_noise_2d(world_x * 0.52 + 381.0, world_z * 0.52 - 147.0) + 1.0) * 0.5
+
 
 func get_temperature_celsius(world_x: float, world_y: float, world_z: float) -> float:
 	var regional_heat := _climate_noise.get_noise_2d(world_x, world_z) * 8.0
