@@ -28,6 +28,7 @@ const PowerBatteryScript = preload("res://scripts/power_battery.gd")
 const PowerDistributionBoardScript = preload("res://scripts/power_distribution_board.gd")
 const PowerPrioritySelectorScript = preload("res://scripts/power_priority_selector.gd")
 const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
+const ProductionControlSwitchScript = preload("res://scripts/production_control_switch.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
 const BASE_STORAGE_RESOURCE_ORDER := [
@@ -116,6 +117,28 @@ const MILLING_POWER_COST := 6.0
 const FABRICATOR_POWER_COST := 10.0
 const POWER_PRIORITY_RESERVE := 24.0
 const POWER_PRIORITY_MODES := ["balanced", "grain_mill", "field_fabricator"]
+const PRODUCTION_STATION_IDS := ["grain_mill", "field_fabricator"]
+const PRODUCTION_JOB_LIMIT := 5
+const PRODUCTION_INPUT_CAPACITY_UNITS := 24
+const PRODUCTION_OUTPUT_CAPACITY_UNITS := 8
+const PRODUCTION_RECIPES := {
+	"grain_mill": {
+		"recipe_id": "wheat_to_flour",
+		"inputs": {"wheat_food": 2},
+		"output": "wheat_flour",
+		"power_cost": 6.0,
+		"duration_seconds": 6.0,
+		"consumer_id": "grain_mill"
+	},
+	"field_fabricator": {
+		"recipe_id": "precision_component",
+		"inputs": {"iron_ore": 2, "quartz": 2},
+		"output": "precision_component",
+		"power_cost": 10.0,
+		"duration_seconds": 8.0,
+		"consumer_id": "field_fabricator"
+	}
+}
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -156,6 +179,10 @@ var _power_battery_energy := BASE_POWER_STARTING_CHARGE
 var _power_network_enabled := true
 var _power_priority_mode := "balanced"
 var _power_status_elapsed := 0.0
+var _production_station_state: Dictionary = {
+	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
+	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
+}
 
 func _process(delta: float) -> void:
 	var safe_delta := maxf(delta, 0.0)
@@ -1087,6 +1114,7 @@ func get_persistent_state() -> Dictionary:
 		"base_power_battery_energy": _power_battery_energy,
 		"base_power_network_enabled": _power_network_enabled,
 		"base_power_priority_mode": _power_priority_mode,
+		"production_stations": get_production_persistent_state(),
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1121,6 +1149,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_power_network_enabled = bool(state.get("base_power_network_enabled", true))
 	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
 	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
+	_restore_production_persistent_state(state.get("production_stations", {}))
 	_power_status_elapsed = 0.0
 	_placed_building_records.clear()
 	var building_value = state.get("placed_buildings", [])
@@ -1348,6 +1377,7 @@ func _update_base_power(delta: float) -> void:
 		var solar_factor := get_solar_generation_factor()
 		if solar_factor > 0.0 and _power_battery_energy < BASE_POWER_BATTERY_CAPACITY:
 			_power_battery_energy = minf(BASE_POWER_BATTERY_CAPACITY, _power_battery_energy + SOLAR_GENERATION_RATE * solar_factor * safe_delta)
+		_update_production_queues(safe_delta)
 		_power_status_elapsed += safe_delta
 		if _power_status_elapsed >= 1.0:
 			_power_status_elapsed = fposmod(_power_status_elapsed, 1.0)
@@ -1387,6 +1417,292 @@ func get_power_priority_label() -> String:
 			return "FABRICATOR"
 		_:
 			return "BALANCED"
+
+
+
+func get_production_queue_count(station_id: String) -> int:
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	var jobs = state.get("jobs", [])
+	return jobs.size() if jobs is Array else 0
+
+
+func get_production_input_used_units(station_id: String) -> int:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	var jobs = state.get("jobs", [])
+	if recipe.is_empty() or not jobs is Array:
+		return 0
+	var input_costs: Dictionary = recipe.get("inputs", {})
+	var used_units := 0
+	for job_id in jobs:
+		if str(job_id) != str(recipe.get("recipe_id", "")):
+			continue
+		for resource_kind in input_costs:
+			used_units += int(input_costs[resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
+	return used_units
+
+
+func get_production_output_used_units(station_id: String) -> int:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty():
+		return 0
+	var output_resource := str(recipe.get("output", ""))
+	var output_buffer: Dictionary = state.get("output_buffer", {})
+	return int(output_buffer.get(output_resource, 0)) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 1))
+
+
+func get_production_output_count(station_id: String) -> int:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty():
+		return 0
+	var output_resource := str(recipe.get("output", ""))
+	var output_buffer: Dictionary = state.get("output_buffer", {})
+	return int(output_buffer.get(output_resource, 0))
+
+
+func is_production_station_running(station_id: String) -> bool:
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	return bool(state.get("running", false))
+
+
+func get_production_station_status(station_id: String) -> String:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty() or state.is_empty():
+		return "UNKNOWN PRODUCTION STATION"
+	var run_label := "RUNNING" if bool(state.get("running", false)) else "STOPPED"
+	var jobs := get_production_queue_count(station_id)
+	var input_units := get_production_input_used_units(station_id)
+	var output_units := get_production_output_used_units(station_id)
+	var note := "IDLE"
+	if jobs > 0:
+		if output_units + int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(recipe.get("output", "")), 1)) > PRODUCTION_OUTPUT_CAPACITY_UNITS:
+			note = "OUTPUT FULL"
+		elif not _power_network_enabled:
+			note = "WAITING FOR GRID"
+		elif not bool(state.get("power_paid", false)) and _power_battery_energy < float(recipe.get("power_cost", 0.0)):
+			note = "WAITING FOR POWER"
+		elif bool(state.get("running", false)):
+			note = "PROCESSING"
+		else:
+			note = "PAUSED"
+	elif get_production_output_count(station_id) > 0:
+		note = "OUTPUT READY"
+	return "%s  |  JOBS %d/%d  |  INPUT %d/%dU  |  OUTPUT %d/%dU  |  %s" % [
+		run_label, jobs, PRODUCTION_JOB_LIMIT, input_units, PRODUCTION_INPUT_CAPACITY_UNITS,
+		output_units, PRODUCTION_OUTPUT_CAPACITY_UNITS, note
+	]
+
+
+func get_production_station_interaction_label(station_id: String) -> String:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	if recipe.is_empty():
+		return "UNKNOWN PRODUCTION STATION"
+	var output_resource := str(recipe.get("output", ""))
+	var output_count := get_production_output_count(station_id)
+	if output_count > 0:
+		return "Collect %d %s  /  OUTPUT %d/%dU" % [
+			output_count, output_resource.replace("_", " ").to_upper(),
+			get_production_output_used_units(station_id), PRODUCTION_OUTPUT_CAPACITY_UNITS
+		]
+	return "Queue 1 %s batch  /  JOBS %d/%d  /  INPUT %d/%dU" % [
+		output_resource.replace("_", " ").to_upper(), get_production_queue_count(station_id),
+		PRODUCTION_JOB_LIMIT, get_production_input_used_units(station_id), PRODUCTION_INPUT_CAPACITY_UNITS
+	]
+
+
+func interact_with_production_station(actor: Node, station_id: String) -> bool:
+	if not is_instance_valid(actor) or not PRODUCTION_RECIPES.has(station_id):
+		return false
+	if get_production_output_count(station_id) > 0:
+		return collect_production_output(actor, station_id)
+	return queue_production_job(actor, station_id)
+
+
+func queue_production_job(actor: Node, station_id: String) -> bool:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if not is_instance_valid(actor) or recipe.is_empty() or state.is_empty():
+		return false
+	if not actor.has_method("get_carried_resource_count") or not actor.has_method("remove_carried_resource"):
+		_notify_power_actor(actor, "PRODUCTION QUEUE NEEDS A VALID RESOURCE PACK")
+		return false
+	var jobs: Array = state.get("jobs", [])
+	if jobs.size() >= PRODUCTION_JOB_LIMIT:
+		_notify_power_actor(actor, "PRODUCTION QUEUE FULL  /  WAIT OR COLLECT OUTPUT")
+		return false
+	var input_costs: Dictionary = recipe.get("inputs", {})
+	var input_units := 0
+	for resource_kind in input_costs:
+		var required := int(input_costs[resource_kind])
+		input_units += required * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
+		var carried := int(actor.call("get_carried_resource_count", str(resource_kind)))
+		var stored := get_base_storage_count(str(resource_kind))
+		if carried + stored < required:
+			_notify_power_actor(actor, "QUEUE NEEDS %d %s  /  PACK %d + BASE %d" % [
+				required, str(resource_kind).replace("_", " ").to_upper(), carried, stored
+			])
+			return false
+	if get_production_input_used_units(station_id) + input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
+		_notify_power_actor(actor, "PRODUCTION INPUT BUFFER FULL  /  %d UNIT LIMIT" % PRODUCTION_INPUT_CAPACITY_UNITS)
+		return false
+
+	# Validate the entire recipe before removing any input.
+	for resource_kind in input_costs:
+		var remaining := int(input_costs[resource_kind])
+		var carried_amount := int(actor.call("get_carried_resource_count", str(resource_kind)))
+		var from_pack := mini(carried_amount, remaining)
+		if from_pack > 0:
+			if not bool(actor.call("remove_carried_resource", str(resource_kind), from_pack)):
+				_notify_power_actor(actor, "PACK CHANGED  /  BATCH NOT QUEUED")
+				return false
+			remaining -= from_pack
+		if remaining > 0:
+			var stored_amount := get_base_storage_count(str(resource_kind))
+			if stored_amount < remaining:
+				_notify_power_actor(actor, "BASE STORAGE CHANGED  /  BATCH NOT QUEUED")
+				return false
+			var remaining_stored := stored_amount - remaining
+			if remaining_stored > 0:
+				_base_storage_inventory[str(resource_kind)] = remaining_stored
+			else:
+				_base_storage_inventory.erase(str(resource_kind))
+	jobs.append(str(recipe.get("recipe_id", "")))
+	state["jobs"] = jobs
+	_production_station_state[station_id] = state
+	_notify_power_actor(actor, "QUEUED 1 %s  /  %s" % [
+		str(recipe.get("output", "")).replace("_", " ").to_upper(),
+		get_production_station_status(station_id)
+	])
+	return true
+
+
+func collect_production_output(actor: Node, station_id: String) -> bool:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if not is_instance_valid(actor) or recipe.is_empty() or state.is_empty():
+		return false
+	if not actor.has_method("add_carried_resource"):
+		return false
+	var output_resource := str(recipe.get("output", ""))
+	var output_buffer: Dictionary = state.get("output_buffer", {})
+	var available := int(output_buffer.get(output_resource, 0))
+	if available <= 0:
+		_notify_power_actor(actor, "NO FINISHED OUTPUT  /  RUN A QUEUED JOB FIRST")
+		return false
+	if not bool(actor.call("add_carried_resource", output_resource, 1)):
+		_notify_power_actor(actor, "PACK COULD NOT ACCEPT OUTPUT  /  BUFFER UNCHANGED")
+		return false
+	if available > 1:
+		output_buffer[output_resource] = available - 1
+	else:
+		output_buffer.erase(output_resource)
+	state["output_buffer"] = output_buffer
+	_production_station_state[station_id] = state
+	_notify_power_actor(actor, "COLLECTED 1 %s  /  %s" % [
+		output_resource.replace("_", " ").to_upper(), get_production_station_status(station_id)
+	])
+	return true
+
+
+func toggle_production_station(station_id: String, actor: Node = null) -> bool:
+	if not PRODUCTION_RECIPES.has(station_id):
+		return false
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if state.is_empty():
+		return false
+	state["running"] = not bool(state.get("running", false))
+	_production_station_state[station_id] = state
+	var station_label := "GRAIN MILL" if station_id == "grain_mill" else "FIELD FABRICATOR"
+	_notify_power_actor(actor, "%s  /  %s  /  %s" % [
+		station_label, "STARTED" if bool(state["running"]) else "STOPPED",
+		get_production_station_status(station_id)
+	])
+	return true
+
+
+func _update_production_queues(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	for station_id in PRODUCTION_STATION_IDS:
+		var recipe: Dictionary = PRODUCTION_RECIPES[station_id]
+		var state: Dictionary = _production_station_state.get(station_id, {})
+		if state.is_empty() or not bool(state.get("running", false)):
+			continue
+		var jobs: Array = state.get("jobs", [])
+		if jobs.is_empty():
+			continue
+		var output_resource := str(recipe.get("output", ""))
+		var output_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 1))
+		if get_production_output_used_units(station_id) + output_weight > PRODUCTION_OUTPUT_CAPACITY_UNITS:
+			continue
+		if not bool(state.get("power_paid", false)):
+			if not consume_base_power(float(recipe.get("power_cost", 0.0)), null, str(recipe.get("consumer_id", ""))):
+				continue
+			state["power_paid"] = true
+		var duration := maxf(float(recipe.get("duration_seconds", 1.0)), 0.1)
+		var progress := float(state.get("progress_seconds", 0.0)) + delta
+		if progress >= duration:
+			var output_buffer: Dictionary = state.get("output_buffer", {})
+			output_buffer[output_resource] = int(output_buffer.get(output_resource, 0)) + 1
+			jobs.pop_front()
+			state["jobs"] = jobs
+			state["output_buffer"] = output_buffer
+			state["progress_seconds"] = 0.0
+			state["power_paid"] = false
+		else:
+			state["progress_seconds"] = progress
+		_production_station_state[station_id] = state
+
+
+func _restore_production_persistent_state(value: Variant) -> void:
+	_production_station_state = {
+		"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
+		"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
+	}
+	if not value is Dictionary:
+		return
+	for station_id in PRODUCTION_STATION_IDS:
+		var recipe: Dictionary = PRODUCTION_RECIPES[station_id]
+		var saved_state = value.get(station_id, {})
+		if not saved_state is Dictionary:
+			continue
+		var restored_jobs: Array = []
+		var saved_jobs = saved_state.get("jobs", [])
+		if saved_jobs is Array:
+			for job_id in saved_jobs:
+				if restored_jobs.size() >= PRODUCTION_JOB_LIMIT:
+					break
+				if str(job_id) != str(recipe.get("recipe_id", "")):
+					continue
+				var job_input_units := 0
+				for resource_kind in recipe.get("inputs", {}):
+					job_input_units += int(recipe["inputs"][resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
+				var already_used := restored_jobs.size() * job_input_units
+				if already_used + job_input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
+					break
+				restored_jobs.append(str(recipe.get("recipe_id", "")))
+		var output_resource := str(recipe.get("output", ""))
+		var output_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 1))
+		var saved_output = saved_state.get("output_buffer", {})
+		var saved_output_count := int(saved_output.get(output_resource, 0)) if saved_output is Dictionary else 0
+		var accepted_output := mini(clampi(saved_output_count, 0, 1000000), floori(float(PRODUCTION_OUTPUT_CAPACITY_UNITS) / float(output_weight)))
+		var duration := maxf(float(recipe.get("duration_seconds", 1.0)), 0.1)
+		_production_station_state[station_id] = {
+			"running": bool(saved_state.get("running", false)),
+			"jobs": restored_jobs,
+			"progress_seconds": clampf(float(saved_state.get("progress_seconds", 0.0)), 0.0, duration),
+			"power_paid": bool(saved_state.get("power_paid", false)) if not restored_jobs.is_empty() else false,
+			"output_buffer": {output_resource: accepted_output} if accepted_output > 0 else {}
+		}
+		if restored_jobs.is_empty():
+			_production_station_state[station_id]["progress_seconds"] = 0.0
+
+
+func get_production_persistent_state() -> Dictionary:
+	return _production_station_state.duplicate(true)
 
 
 func set_power_priority_mode(mode: String, actor: Node = null) -> bool:
@@ -2026,6 +2342,12 @@ func _create_power_infrastructure() -> void:
 	fabricator.call("configure", self)
 	add_child(fabricator)
 
+	var fabricator_switch := ProductionControlSwitchScript.new()
+	fabricator_switch.name = "FieldFabricatorProductionSwitch"
+	fabricator_switch.position = Vector3(-5.8, get_height(-5.8, -14.0), -14.0)
+	fabricator_switch.call("configure", self, "field_fabricator")
+	add_child(fabricator_switch)
+
 
 func _create_base_storage_stations() -> void:
 	var chest := BaseStorageChestScript.new()
@@ -2088,7 +2410,14 @@ func _create_grain_mill() -> void:
 	var grain_mill := GrainMillScript.new()
 	grain_mill.name = "FrontierGrainMill"
 	grain_mill.position = Vector3(0.0, get_height(0.0, -12.5), -12.5)
+	grain_mill.call("configure", self)
 	add_child(grain_mill)
+
+	var mill_switch := ProductionControlSwitchScript.new()
+	mill_switch.name = "GrainMillProductionSwitch"
+	mill_switch.position = Vector3(3.0, get_height(3.0, -12.5), -12.5)
+	mill_switch.call("configure", self, "grain_mill")
+	add_child(mill_switch)
 
 
 func _create_food_preservation_station() -> void:

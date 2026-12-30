@@ -1,5 +1,11 @@
 extends Node3D
 
+var _world_source: Node
+
+
+func configure(world_source: Node) -> void:
+	_world_source = world_source
+
 
 func _ready() -> void:
 	add_to_group("interactable")
@@ -11,12 +17,14 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
-	return "Powered Mill  /  2 Wheat + 6 Stored Power → 1 Wheat Flour"
+	if is_instance_valid(_world_source) and _world_source.has_method("get_production_station_interaction_label"):
+		return str(_world_source.call("get_production_station_interaction_label", "grain_mill"))
+	return "Queue Wheat Flour  /  Use the Grain Mill Production Switch to Start or Stop"
 
 
 func interact(actor: Node) -> void:
-	if is_instance_valid(actor) and actor.has_method("mill_wheat_flour"):
-		actor.call("mill_wheat_flour")
+	if is_instance_valid(_world_source) and _world_source.has_method("interact_with_production_station"):
+		_world_source.call("interact_with_production_station", actor, "grain_mill")
 
 
 func _build_visual() -> void:

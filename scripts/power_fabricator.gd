@@ -16,12 +16,14 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
-	return "Fabricate 1 Precision Component  /  2 Iron + 2 Quartz + 10 Power"
+	if is_instance_valid(_world_source) and _world_source.has_method("get_production_station_interaction_label"):
+		return str(_world_source.call("get_production_station_interaction_label", "field_fabricator"))
+	return "Queue Precision Component  /  Use the Fabricator Production Switch to Start or Stop"
 
 
 func interact(actor: Node) -> void:
-	if is_instance_valid(actor) and actor.has_method("fabricate_precision_component"):
-		actor.call("fabricate_precision_component")
+	if is_instance_valid(_world_source) and _world_source.has_method("interact_with_production_station"):
+		_world_source.call("interact_with_production_station", actor, "field_fabricator")
 
 
 func _build_visual() -> void:
