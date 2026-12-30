@@ -3,6 +3,7 @@ extends Node3D
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 
+@export var world_seed: int = 6042026
 @export var world_size: float = 260.0
 @export_range(33, 193, 8) var grid_resolution: int = 129
 @export_range(0, 500, 10) var tree_count: int = 165
@@ -34,21 +35,21 @@ func get_loaded_chunk_count() -> int:
 
 func _configure_noise() -> void:
 	_height_noise = FastNoiseLite.new()
-	_height_noise.seed = 6042026
+	_height_noise.seed = world_seed
 	_height_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_height_noise.frequency = 0.007
 	_height_noise.fractal_octaves = 5
 	_height_noise.fractal_gain = 0.48
 
 	_detail_noise = FastNoiseLite.new()
-	_detail_noise.seed = 17031
+	_detail_noise.seed = world_seed + 17031
 	_detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_detail_noise.frequency = 0.031
 	_detail_noise.fractal_octaves = 3
 	_detail_noise.fractal_gain = 0.42
 
 	_ridge_noise = FastNoiseLite.new()
-	_ridge_noise.seed = 92177
+	_ridge_noise.seed = world_seed + 92177
 	_ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_ridge_noise.frequency = 0.0085
 	_ridge_noise.fractal_octaves = 3
@@ -178,7 +179,7 @@ func _create_water() -> void:
 
 func _create_forest() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 480165
+	rng.seed = world_seed + 480165
 	var locations: Array[Vector3] = []
 	var scales: Array[float] = []
 	var tints: Array[Color] = []
@@ -285,7 +286,7 @@ func _create_rocks() -> void:
 	if rock_count <= 0:
 		return
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 731992
+	rng.seed = world_seed + 731992
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = 0.75
 	rock_mesh.height = 1.15
