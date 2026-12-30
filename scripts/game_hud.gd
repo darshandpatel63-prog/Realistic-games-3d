@@ -7,6 +7,7 @@ signal jump_requested
 signal interact_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
+signal sensitivity_step_requested(step: float)
 
 var _objective_label: Label
 var _prompt_label: Label
@@ -24,6 +25,7 @@ func _ready() -> void:
 	mobile_controls.interact_requested.connect(func(): interact_requested.emit())
 	mobile_controls.sprint_changed.connect(func(value: bool): sprint_changed.emit(value))
 	mobile_controls.view_toggle_requested.connect(func(): view_toggle_requested.emit())
+	mobile_controls.sensitivity_step_requested.connect(func(step: float): sensitivity_step_requested.emit(step))
 
 func _build_hud() -> void:
 	var root := Control.new()
