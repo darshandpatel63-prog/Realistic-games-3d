@@ -8,6 +8,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Code-generated vegetation and rocks using MultiMesh instancing.
 - [x] Sky, sunlight, atmospheric fog, and water plane.
 - [x] Third-person player capsule controller and camera.
+- [x] First-person / third-person camera toggle.
 - [x] Desktop input and Android touch controls.
 - [x] Interactable Rift Anchor and objective HUD.
 - [ ] Run in Godot 4.8 editor and validate on a physical Android device.
