@@ -33,7 +33,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Keep chunk collision aligned with each generated terrain mesh.
 - [x] Use one reproducible world seed for terrain noise and initial procedural vegetation placement.
 - [x] Add deterministic moisture/temperature-inspired biome colour masks to terrain.
-- [ ] Move vegetation and resource placement fully into chunk-scoped streaming.
+- [x] Move terrain vegetation, rocks, and mineral nodes into chunk-owned streaming lifecycle.
 - [ ] Add worker-thread data generation with safe main-thread mesh/collision creation.
 - [ ] Add river, lake, coastline, cave, and traversable mountain-pass systems.
 - [ ] Persist world seed and player-made world changes in save data.
@@ -50,7 +50,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Seeded iron ore, quartz, and rare lumen crystal nodes generated inside 64m streamed terrain chunks.
 - [x] Interact to collect minerals into a session resource pouch, with live HUD totals.
 - [x] Keep collected node IDs in the active world session so chunk unload/reload does not recreate collected nodes.
-- [ ] Move the existing tree and rock placement into chunk-scoped streaming and add biome-driven foliage variety.
+- [x] Stream shared-MultiMesh pine/broadleaf foliage and rocks per chunk, with temperature/moisture-driven species and tint variation.
 - [ ] Ambient wildlife and environmental audio generated or authored without imported 3D models.
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
