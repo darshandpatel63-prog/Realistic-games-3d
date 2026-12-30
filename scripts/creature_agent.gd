@@ -251,7 +251,18 @@ func _update_behavior(delta: float) -> void:
 		player_local.z - position.z
 	).length()
 
-	if distance_to_player <= alert_radius:
+	if _is_tamed:
+		_update_companion_follow(delta, chunk, player_local)
+		return
+
+	_calm_timer = maxf(_calm_timer - delta, 0.0)
+	var player_is_calm := _bond_progress > 0 and _calm_timer > 0.0
+	if player_is_calm and distance_to_player <= alert_radius and _state == Behavior.FLEE:
+		_state = Behavior.GRAZE
+		_state_timer = 1.2
+		_roam_target = position
+
+	if distance_to_player <= alert_radius and not player_is_calm:
 		if _state != Behavior.FLEE:
 			_food_target = null
 			_set_flee_target(_player_target.global_position, _rng.randf_range(10.0, 14.0))
@@ -338,6 +349,31 @@ func _update_behavior(delta: float) -> void:
 	_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
 
 
+func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3) -> void:
+	var to_player := Vector3(player_local.x - position.x, 0.0, player_local.z - position.z)
+	var distance := to_player.length()
+	if distance <= 3.1:
+		_state = Behavior.GRAZE
+		_roam_target = position
+		_update_ground_height(delta, chunk)
+		return
+
+	var desired := player_local
+	if distance > 0.01:
+		desired -= to_player.normalized() * 2.35
+	_roam_target = _clamp_local_position(desired)
+	_state = Behavior.FOLLOW
+	var direction := Vector3(_roam_target.x - position.x, 0.0, _roam_target.z - position.z)
+	var remaining := direction.length()
+	if remaining > 0.35:
+		direction /= maxf(remaining, 0.001)
+		position.x = move_toward(position.x, _roam_target.x, 2.5 * delta)
+		position.z = move_toward(position.z, _roam_target.z, 2.5 * delta)
+		var facing := atan2(-direction.x, -direction.z)
+		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
+	_update_ground_height(delta, chunk)
+
+
 func _try_find_food(chunk: Node3D) -> bool:
 	if is_instance_valid(_herd_controller) and _herd_controller.has_method("find_nearest_food"):
 		var food_source = _herd_controller.call(
@@ -372,7 +408,7 @@ func _set_flee_target(threat_world_position: Vector3, flee_distance: float) -> v
 
 
 func receive_herd_alarm(threat_world_position: Vector3) -> void:
-	if _state == Behavior.FLEE:
+	if _is_tamed or _state == Behavior.FLEE:
 		return
 	_set_flee_target(threat_world_position, _rng.randf_range(8.0, 12.0))
 
@@ -602,9 +638,9 @@ func _update_animation(delta: float) -> void:
 	if not is_instance_valid(_body_root):
 		return
 	var ridgehorn := _species_id == "ridgehorn"
-	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE or _state == Behavior.SEEK_FOOD
-	var gait_speed := (9.0 if ridgehorn else 8.0) if _state == Behavior.FLEE else (3.2 if ridgehorn else 3.8)
-	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
+	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE or _state == Behavior.SEEK_FOOD or _state == Behavior.FOLLOW
+	var gait_speed := (9.0 if ridgehorn else 8.0) if _state == Behavior.FLEE else (5.0 if _state == Behavior.FOLLOW else (3.2 if ridgehorn else 3.8))
+	var gait_strength := 0.78 if _state == Behavior.FLEE else (0.42 if _state == Behavior.FOLLOW else 0.26)
 	var gait := sin(_clock * gait_speed + _gait_phase) * gait_strength if moving else 0.0
 	for index in range(_leg_pivots.size()):
 		var phase_offset := 0.0 if index == 0 or index == 3 else PI
