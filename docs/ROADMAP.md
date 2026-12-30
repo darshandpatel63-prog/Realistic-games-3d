@@ -328,6 +328,15 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add source smoke coverage for queue capacity, mixed pack/Base Storage inputs, pause/resume, output collection, power protection, and save migration.
 - [ ] Run production and existing power/storage smoke tests in Godot 4.8 and validate station spacing and interaction prompts on Android.
 
+### Generator and battery upgrades — implemented in source; runtime acceptance pending
+- [x] Add independent three-tier Solar Generator output at 0.64 / 0.92 / 1.28 power units per second.
+- [x] Add independent three-tier Battery storage at 180 / 300 / 480 energy units.
+- [x] Add tier-specific material costs using Iron Ore, Quartz, Precision Components, and Lumen Crystals.
+- [x] Validate all upgrade costs across carried inventory and Base Storage before any item is removed.
+- [x] Preserve existing energy during battery upgrades; do not grant free charge.
+- [x] Persist and clamp upgraded tiers and battery charge; legacy saves default to tier one.
+- [x] Add source smoke coverage for upgrade costs, rejected upgrades, mixed storage, capacity, save/load, and max tiers.
+- [ ] Run power-upgrade and production smoke tests in Godot 4.8 and validate interaction prompts on Android.
+
 ### Planned next
 - [ ] Add more station loads and priority weights only as new production recipes become playable.
-- [ ] Add generator and battery upgrade tiers with explicit material costs.

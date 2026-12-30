@@ -283,6 +283,13 @@ The world save owns placed structure records; the player save owns the selected 
 - Initial consumers are the Grain Mill and Field Fabricator. A mill batch requires two Wheat and six stored power units; fabricating one Precision Component requires two Iron Ore, two Quartz, and ten power. Power and ingredients are validated before each batch is completed; grid-off, reserved-load, or low-energy attempts do not remove ingredients.
 - The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. Dedicated station queues and controls are implemented in the Production queues and station buffers section; generator/battery upgrades remain planned.
 
+## Power generation and storage upgrades
+
+- Solar Generator tier 1/2/3 generates 0.64/0.92/1.28 power units per second at full clear-sky sunlight. The existing EnvironmentController daylight and weather transmission factor still scales all tiers; upgrades do not generate power at night.
+- Battery tier 1/2/3 stores 180/300/480 energy units. A battery upgrade preserves current charge and only raises the cap; it does not grant free energy.
+- Solar and battery upgrades are independent. Solar costs for tiers 2/3 are respectively 8 Iron Ore + 5 Quartz + 1 Precision Component, then 12 Iron Ore + 8 Quartz + 3 Precision Components + 1 Lumen Crystal. Battery costs are 6 Iron Ore + 8 Quartz + 1 Precision Component, then 10 Iron Ore + 10 Quartz + 2 Precision Components + 2 Lumen Crystals.
+- Upgrade interactions validate the full recipe against carried inventory plus Base Storage before removing any resources. Failed or max-tier upgrades leave materials and battery charge unchanged. Solar tier, battery tier, and energy persist in the world save; older saves restore both systems at tier 1 and clamp charge to the corresponding capacity.
+
 ## Power load management and precision fabrication
 
 - The base power manager recognises `grain_mill` and `field_fabricator` as explicit consumer IDs. Balanced mode allows either load to consume available charge. Mill Priority or Fabricator Priority protects a 24-unit reserve from the non-priority consumer; the priority consumer can still use the protected portion. The Power Priority Selector cycles the three profiles independently from the global grid ON/OFF board.
