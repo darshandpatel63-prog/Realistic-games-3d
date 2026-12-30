@@ -13,6 +13,16 @@ const CHUNK_EDGE := 64.0
 var wildlife_id := ""
 var _world: Node
 var _player_target: Node3D
+var _herd_controller: Node
+var _species_id := "mossback"
+var _species_name := "Mossback"
+var _observation_range := 16.0
+var _habitat_min_height := -0.1
+var _habitat_max_height := 32.0
+var _habitat_min_temperature := 7.0
+var _habitat_max_temperature := 31.0
+var _habitat_min_moisture := 0.22
+var _habitat_max_slope := 4.2
 var _rng := RandomNumberGenerator.new()
 var _home_position := Vector3.ZERO
 var _roam_target := Vector3.ZERO
@@ -31,15 +41,47 @@ func configure(
 	home_position: Vector3,
 	seed: int,
 	world_source: Node,
-	player_target: Node3D
+	player_target: Node3D,
+	species_id: String = "mossback",
+	herd_controller: Node = null
 ) -> void:
 	wildlife_id = id
 	_home_position = home_position
 	_rng.seed = seed
 	_world = world_source
 	_player_target = player_target
+	_herd_controller = herd_controller
+	_apply_species_profile(species_id)
 	_gait_phase = _rng.randf_range(0.0, TAU)
 	_state_timer = _rng.randf_range(1.5, 4.0)
+
+
+func _apply_species_profile(species_id: String) -> void:
+	_species_id = species_id if species_id == "ridgehorn" else "mossback"
+	if _species_id == "ridgehorn":
+		_species_name = "Ridgehorn"
+		_observation_range = 20.0
+		alert_radius = 18.0
+		flee_speed = 6.1
+		roam_speed = 1.35
+		_habitat_min_height = 12.0
+		_habitat_max_height = 48.0
+		_habitat_min_temperature = 2.0
+		_habitat_max_temperature = 24.0
+		_habitat_min_moisture = 0.0
+		_habitat_max_slope = 7.2
+	else:
+		_species_name = "Mossback"
+		_observation_range = 16.0
+		alert_radius = 14.0
+		flee_speed = 4.8
+		roam_speed = 1.15
+		_habitat_min_height = -0.1
+		_habitat_max_height = 32.0
+		_habitat_min_temperature = 7.0
+		_habitat_max_temperature = 31.0
+		_habitat_min_moisture = 0.22
+		_habitat_max_slope = 4.2
 
 
 func set_player_target(player_target: Node3D) -> void:
@@ -52,14 +94,21 @@ func _ready() -> void:
 	position = _home_position
 	_roam_target = _home_position
 	_state = Behavior.GRAZE
+	if is_instance_valid(_herd_controller) and _herd_controller.has_method("register_creature"):
+		_herd_controller.call("register_creature", self)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_herd_controller) and _herd_controller.has_method("unregister_creature"):
+		_herd_controller.call("unregister_creature", self)
 
 
 func get_interaction_label() -> String:
-	return "Observe Mossback"
+	return "Observe %s" % _species_name
 
 
 func get_interaction_range() -> float:
-	return 16.0
+	return _observation_range
 
 
 func interact(actor: Node) -> void:
@@ -68,10 +117,10 @@ func interact(actor: Node) -> void:
 	if not _world.has_method("discover_creature"):
 		return
 
-	var newly_discovered := bool(_world.call("discover_creature", SPECIES_ID, SPECIES_NAME))
+	var newly_discovered := bool(_world.call("discover_creature", _species_id, _species_name))
 	var total_records := int(_world.call("get_discovered_creature_count"))
 	if actor.has_method("notify_creature_observed"):
-		actor.call("notify_creature_observed", SPECIES_NAME, newly_discovered, total_records)
+		actor.call("notify_creature_observed", _species_name, newly_discovered, total_records)
 
 
 func _process(delta: float) -> void:
@@ -94,13 +143,12 @@ func _update_behavior(delta: float) -> void:
 	).length()
 
 	if distance_to_player <= alert_radius:
-		var away := Vector3(position.x - player_local.x, 0.0, position.z - player_local.z)
-		if away.length_squared() < 0.01:
-			away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
-		away = away.normalized()
-		_roam_target = _clamp_local_position(position + away * 11.0)
-		_state = Behavior.FLEE
-		_state_timer = 1.8
+		if _state != Behavior.FLEE:
+			_set_flee_target(_player_target.global_position, _rng.randf_range(10.0, 14.0))
+			if is_instance_valid(_herd_controller) and _herd_controller.has_method("broadcast_alarm"):
+				_herd_controller.call("broadcast_alarm", self, _player_target.global_position)
+		else:
+			_state_timer = maxf(_state_timer, 0.75)
 	elif _state == Behavior.FLEE:
 		_state_timer -= delta
 		if _state_timer <= 0.0:
@@ -142,6 +190,25 @@ func _update_behavior(delta: float) -> void:
 	_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
 
 
+func _set_flee_target(threat_world_position: Vector3, flee_distance: float) -> void:
+	var chunk := get_parent() as Node3D
+	if not is_instance_valid(chunk):
+		return
+	var threat_local := chunk.to_local(threat_world_position)
+	var away := Vector3(position.x - threat_local.x, 0.0, position.z - threat_local.z)
+	if away.length_squared() < 0.01:
+		away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
+	away = away.normalized()
+	_roam_target = _clamp_local_position(position + away * flee_distance)
+	_state = Behavior.FLEE
+	_state_timer = _rng.randf_range(2.0, 3.0)
+
+
+func receive_herd_alarm(threat_world_position: Vector3) -> void:
+	if _state == Behavior.FLEE:
+		return
+	_set_flee_target(threat_world_position, _rng.randf_range(8.0, 12.0))
+
 func _choose_roam_target() -> void:
 	var chunk := get_parent() as Node3D
 	if not is_instance_valid(chunk) or not is_instance_valid(_world):
@@ -158,14 +225,19 @@ func _choose_roam_target() -> void:
 		var world_x := origin.x + candidate_x
 		var world_z := origin.z + candidate_z
 		var ground := float(_world.call("get_height", world_x, world_z))
-		if ground < -0.1 or ground > 32.0:
+		if ground < _habitat_min_height or ground > _habitat_max_height:
 			continue
 		var temperature := float(_world.call("get_temperature_celsius", world_x, ground, world_z))
-		if temperature < 7.0 or temperature > 31.0:
+		if temperature < _habitat_min_temperature or temperature > _habitat_max_temperature:
+			continue
+		var moisture := 0.0
+		if _world.has_method("get_moisture"):
+			moisture = float(_world.call("get_moisture", world_x, world_z))
+		if moisture < _habitat_min_moisture:
 			continue
 		var slope_x := absf(float(_world.call("get_height", world_x + 2.0, world_z)) - float(_world.call("get_height", world_x - 2.0, world_z)))
 		var slope_z := absf(float(_world.call("get_height", world_x, world_z + 2.0)) - float(_world.call("get_height", world_x, world_z - 2.0)))
-		if maxf(slope_x, slope_z) > 4.2:
+		if maxf(slope_x, slope_z) > _habitat_max_slope:
 			continue
 		_roam_target = Vector3(candidate_x, ground, candidate_z)
 		_state_timer = _rng.randf_range(4.0, 8.0)
@@ -173,7 +245,6 @@ func _choose_roam_target() -> void:
 
 	_roam_target = _home_position
 	_state_timer = _rng.randf_range(2.0, 4.0)
-
 
 func _clamp_local_position(value: Vector3) -> Vector3:
 	return Vector3(
@@ -194,78 +265,79 @@ func _build_visuals() -> void:
 	_body_root.name = "ProceduralMossbackRig"
 	add_child(_body_root)
 
+	var ridgehorn := _species_id == "ridgehorn"
 	var hide_material := StandardMaterial3D.new()
-	hide_material.albedo_color = Color(0.34, 0.30, 0.20)
+	hide_material.albedo_color = Color(0.48, 0.43, 0.34) if ridgehorn else Color(0.34, 0.30, 0.20)
 	hide_material.roughness = 0.94
 	var back_material := StandardMaterial3D.new()
-	back_material.albedo_color = Color(0.21, 0.30, 0.19)
+	back_material.albedo_color = Color(0.42, 0.39, 0.32) if ridgehorn else Color(0.21, 0.30, 0.19)
 	back_material.roughness = 0.98
 	var muzzle_material := StandardMaterial3D.new()
-	muzzle_material.albedo_color = Color(0.49, 0.40, 0.29)
+	muzzle_material.albedo_color = Color(0.64, 0.58, 0.47) if ridgehorn else Color(0.49, 0.40, 0.29)
 	muzzle_material.roughness = 0.9
 	var eye_material := StandardMaterial3D.new()
 	eye_material.albedo_color = Color(0.025, 0.02, 0.016)
 	eye_material.roughness = 0.35
 	var horn_material := StandardMaterial3D.new()
-	horn_material.albedo_color = Color(0.69, 0.61, 0.43)
+	horn_material.albedo_color = Color(0.78, 0.73, 0.62) if ridgehorn else Color(0.69, 0.61, 0.43)
 	horn_material.roughness = 0.74
 
 	var body_mesh := SphereMesh.new()
-	body_mesh.radius = 0.56
-	body_mesh.height = 1.05
+	body_mesh.radius = 0.48 if ridgehorn else 0.56
+	body_mesh.height = 0.96 if ridgehorn else 1.05
 	body_mesh.radial_segments = 10
 	body_mesh.rings = 6
 	var body := MeshInstance3D.new()
 	body.name = "RoundedHerbivoreBody"
 	body.mesh = body_mesh
 	body.material_override = back_material
-	body.position = Vector3(0.0, 0.91, 0.10)
-	body.scale = Vector3(1.10, 0.78, 1.58)
+	body.position = Vector3(0.0, 1.05, 0.10) if ridgehorn else Vector3(0.0, 0.91, 0.10)
+	body.scale = Vector3(0.96, 0.92, 1.48) if ridgehorn else Vector3(1.10, 0.78, 1.58)
 	_body_root.add_child(body)
 
 	var belly_mesh := SphereMesh.new()
-	belly_mesh.radius = 0.43
-	belly_mesh.height = 0.55
+	belly_mesh.radius = 0.36 if ridgehorn else 0.43
+	belly_mesh.height = 0.46 if ridgehorn else 0.55
 	belly_mesh.radial_segments = 9
 	belly_mesh.rings = 5
 	var belly := MeshInstance3D.new()
 	belly.mesh = belly_mesh
 	belly.material_override = hide_material
-	belly.position = Vector3(0.0, 0.69, -0.02)
-	belly.scale = Vector3(0.92, 0.56, 1.25)
+	belly.position = Vector3(0.0, 0.80, -0.02) if ridgehorn else Vector3(0.0, 0.69, -0.02)
+	belly.scale = Vector3(0.90, 0.62, 1.22) if ridgehorn else Vector3(0.92, 0.56, 1.25)
 	_body_root.add_child(belly)
 
 	_head_pivot = Node3D.new()
 	_head_pivot.name = "AnimatedHead"
-	_head_pivot.position = Vector3(0.0, 1.10, -0.60)
+	_head_pivot.position = Vector3(0.0, 1.34, -0.60) if ridgehorn else Vector3(0.0, 1.10, -0.60)
 	_body_root.add_child(_head_pivot)
 
 	var neck_mesh := CapsuleMesh.new()
-	neck_mesh.radius = 0.19
-	neck_mesh.height = 0.62
+	neck_mesh.radius = 0.16 if ridgehorn else 0.19
+	neck_mesh.height = 0.78 if ridgehorn else 0.62
 	neck_mesh.radial_segments = 8
 	var neck := MeshInstance3D.new()
 	neck.mesh = neck_mesh
 	neck.material_override = hide_material
-	neck.position = Vector3(0.0, -0.02, -0.12)
-	neck.rotation.x = deg_to_rad(-48.0)
+	neck.position = Vector3(0.0, 0.03, -0.12) if ridgehorn else Vector3(0.0, -0.02, -0.12)
+	neck.rotation.x = deg_to_rad(-27.0) if ridgehorn else deg_to_rad(-48.0)
 	_head_pivot.add_child(neck)
 
 	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.29
-	head_mesh.height = 0.47
+	head_mesh.radius = 0.24 if ridgehorn else 0.29
+	head_mesh.height = 0.41 if ridgehorn else 0.47
 	head_mesh.radial_segments = 9
 	head_mesh.rings = 5
 	var head := MeshInstance3D.new()
 	head.mesh = head_mesh
 	head.material_override = hide_material
-	head.position = Vector3(0.0, 0.13, -0.27)
-	head.scale = Vector3(0.92, 0.91, 1.12)
+	head.position = Vector3(0.0, 0.17, -0.27) if ridgehorn else Vector3(0.0, 0.13, -0.27)
+	head.scale = Vector3(0.92, 0.94, 1.18) if ridgehorn else Vector3(0.92, 0.91, 1.12)
 	_head_pivot.add_child(head)
 
 	var muzzle_mesh := SphereMesh.new()
-	muzzle_mesh.radius = 0.16
-	muzzle_mesh.height = 0.20
+	muzzle_mesh.radius = 0.13 if ridgehorn else 0.16
+	muzzle_mesh.height = 0.17 if ridgehorn else 0.20
 	muzzle_mesh.radial_segments = 8
 	muzzle_mesh.rings = 4
 	var muzzle := MeshInstance3D.new()
@@ -285,7 +357,7 @@ func _build_visuals() -> void:
 		ear.mesh = ear_mesh
 		ear.material_override = back_material
 		ear.position = Vector3(side * 0.27, 0.31, -0.20)
-		ear.scale = Vector3(1.0, 0.48, 1.55)
+		ear.scale = Vector3(1.3, 0.34, 2.1) if ridgehorn else Vector3(1.0, 0.48, 1.55)
 		_head_pivot.add_child(ear)
 
 		var eye_mesh := SphereMesh.new()
@@ -302,29 +374,29 @@ func _build_visuals() -> void:
 		var horn_mesh := CylinderMesh.new()
 		horn_mesh.top_radius = 0.008
 		horn_mesh.bottom_radius = 0.055
-		horn_mesh.height = 0.25
+		horn_mesh.height = 0.48 if ridgehorn else 0.25
 		horn_mesh.radial_segments = 6
 		var horn := MeshInstance3D.new()
 		horn.mesh = horn_mesh
 		horn.material_override = horn_material
-		horn.position = Vector3(side * 0.13, 0.36, -0.10)
-		horn.rotation.z = deg_to_rad(-side * 16.0)
+		horn.position = Vector3(side * 0.13, 0.36, -0.10) if ridgehorn else Vector3(side * 0.13, 0.36, -0.10)
+		horn.rotation = Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(-side * 29.0)) if ridgehorn else Vector3(0.0, 0.0, deg_to_rad(-side * 16.0))
 		_head_pivot.add_child(horn)
 
 	for side in [-1.0, 1.0]:
 		for front_back in [-1.0, 1.0]:
 			var leg_pivot := Node3D.new()
 			leg_pivot.name = "AnimatedLeg"
-			leg_pivot.position = Vector3(side * 0.34, 0.70, front_back * 0.48)
+			leg_pivot.position = Vector3(side * 0.29, 0.82, front_back * 0.43) if ridgehorn else Vector3(side * 0.34, 0.70, front_back * 0.48)
 			_body_root.add_child(leg_pivot)
 			var leg_mesh := CapsuleMesh.new()
-			leg_mesh.radius = 0.115
-			leg_mesh.height = 0.59
+			leg_mesh.radius = 0.095 if ridgehorn else 0.115
+			leg_mesh.height = 0.78 if ridgehorn else 0.59
 			leg_mesh.radial_segments = 7
 			var leg := MeshInstance3D.new()
 			leg.mesh = leg_mesh
 			leg.material_override = hide_material
-			leg.position.y = -0.25
+			leg.position.y = -0.34 if ridgehorn else -0.25
 			leg_pivot.add_child(leg)
 			var foot_mesh := SphereMesh.new()
 			foot_mesh.radius = 0.12
@@ -334,7 +406,7 @@ func _build_visuals() -> void:
 			var foot := MeshInstance3D.new()
 			foot.mesh = foot_mesh
 			foot.material_override = muzzle_material
-			foot.position = Vector3(0.0, -0.51, -0.025)
+			foot.position = Vector3(0.0, -0.68, -0.025) if ridgehorn else Vector3(0.0, -0.51, -0.025)
 			foot.scale = Vector3(1.0, 0.56, 1.25)
 			leg_pivot.add_child(foot)
 			_leg_pivots.append(leg_pivot)
@@ -363,7 +435,7 @@ func _update_animation(delta: float) -> void:
 	if not is_instance_valid(_body_root):
 		return
 	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE
-	var gait_speed := 8.0 if _state == Behavior.FLEE else 3.8
+	var gait_speed := (9.0 if ridgehorn else 8.0) if _state == Behavior.FLEE else (3.2 if ridgehorn else 3.8)
 	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
 	var gait := sin(_clock * gait_speed + _gait_phase) * gait_strength if moving else 0.0
 	for index in range(_leg_pivots.size()):
