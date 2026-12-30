@@ -137,9 +137,121 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	chunk.add_child(body)
+	_create_chunk_nature(chunk, coordinate)
 	_create_chunk_resources(chunk, coordinate)
 	add_child(chunk)
 	_chunks[coordinate] = chunk
+
+
+func _create_chunk_nature(chunk: Node3D, coordinate: Vector2i) -> void:
+	if not is_instance_valid(_world_source):
+		return
+	if not _world_source.has_method("get_chunk_nature_spawns"):
+		return
+
+	var assets: Dictionary = _world_source.call("get_nature_assets")
+	var nature_data: Dictionary = _world_source.call("get_chunk_nature_spawns", coordinate, chunk_size)
+	var tree_spawns: Array = nature_data.get("trees", [])
+	var rock_spawns: Array = nature_data.get("rocks", [])
+
+	var pine_trees: Array[Dictionary] = []
+	var broadleaf_trees: Array[Dictionary] = []
+	var trunk_mesh: Mesh = assets.get("trunk")
+	for tree in tree_spawns:
+		if not tree is Dictionary:
+			continue
+		var species := str(tree.get("species", "broadleaf"))
+		if species == "pine":
+			pine_trees.append(tree)
+		else:
+			broadleaf_trees.append(tree)
+
+	_add_tree_instances(chunk, "ChunkTreeTrunks", trunk_mesh, tree_spawns, "trunk")
+	_add_tree_instances(
+		chunk,
+		"ChunkPineCrowns",
+		assets.get("pine_crown"),
+		pine_trees,
+		"crown"
+	)
+	_add_tree_instances(
+		chunk,
+		"ChunkBroadleafCrowns",
+		assets.get("broadleaf_crown"),
+		broadleaf_trees,
+		"crown"
+	)
+	_add_rock_instances(chunk, assets.get("rock"), rock_spawns)
+
+
+func _add_tree_instances(
+	chunk: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	spawns: Array[Dictionary],
+	instance_type: String
+) -> void:
+	if spawns.is_empty() or not is_instance_valid(mesh):
+		return
+
+	var multi_mesh := MultiMesh.new()
+	multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	multi_mesh.mesh = mesh
+	var uses_colors := instance_type == "crown"
+	multi_mesh.use_colors = uses_colors
+	multi_mesh.instance_count = spawns.size()
+
+	for i in range(spawns.size()):
+		var tree: Dictionary = spawns[i]
+		var position: Vector3 = tree.get("position", Vector3.ZERO)
+		var tree_scale := float(tree.get("scale", 1.0))
+		var tint: Color = tree.get("tint", Color(0.22, 0.38, 0.20))
+		var scale_vector := Vector3.ONE * tree_scale
+		var instance_position := position
+		if instance_type == "trunk":
+			instance_position.y += tree_scale * 0.95
+		elif node_name == "ChunkPineCrowns":
+			instance_position.y += tree_scale * 2.20
+		else:
+			instance_position.y += tree_scale * 2.08
+
+		multi_mesh.set_instance_transform(
+			i,
+			Transform3D(Basis().scaled(scale_vector), instance_position)
+		)
+		if uses_colors:
+			multi_mesh.set_instance_color(i, tint)
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi_mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chunk.add_child(instance)
+
+
+func _add_rock_instances(chunk: Node3D, mesh: Mesh, spawns: Array) -> void:
+	if spawns.is_empty() or not is_instance_valid(mesh):
+		return
+
+	var multi_mesh := MultiMesh.new()
+	multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	multi_mesh.mesh = mesh
+	multi_mesh.instance_count = spawns.size()
+
+	for i in range(spawns.size()):
+		var rock: Dictionary = spawns[i]
+		var position: Vector3 = rock.get("position", Vector3.ZERO)
+		var scale_vector: Vector3 = rock.get("scale", Vector3.ONE)
+		multi_mesh.set_instance_transform(
+			i,
+			Transform3D(Basis().scaled(scale_vector), position)
+		)
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "ChunkProceduralRocks"
+	instance.multimesh = multi_mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chunk.add_child(instance)
 
 
 func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
