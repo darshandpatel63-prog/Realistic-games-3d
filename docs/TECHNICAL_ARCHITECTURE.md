@@ -57,7 +57,7 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 ## Gameplay modules
 
 Keep modules independent and data-driven:
-- Player movement, camera, and input.
+- Player movement, first-person/third-person camera modes, and input.
 - Interaction and world objects.
 - Terrain, biomes, and streaming.
 - Creature ecology and companion progression.
