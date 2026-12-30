@@ -12,6 +12,7 @@ signal sensitivity_step_requested(step: float)
 var _objective_label: Label
 var _prompt_label: Label
 var _message_label: Label
+var _environment_label: Label
 var _message_timer := 0.0
 
 func _ready() -> void:
@@ -40,6 +41,17 @@ func _build_hud() -> void:
 	brand.add_theme_font_size_override("font_size", 19)
 	brand.add_theme_color_override("font_color", Color(0.86, 0.94, 0.93))
 	root.add_child(brand)
+
+	_environment_label = Label.new()
+	_environment_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_environment_label.offset_left = -270.0
+	_environment_label.offset_right = -28.0
+	_environment_label.offset_top = 22.0
+	_environment_label.offset_bottom = 54.0
+	_environment_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_environment_label.add_theme_font_size_override("font_size", 16)
+	_environment_label.add_theme_color_override("font_color", Color(0.78, 0.89, 0.94))
+	root.add_child(_environment_label)
 
 	_objective_label = Label.new()
 	_objective_label.position = Vector2(29.0, 57.0)
@@ -83,6 +95,10 @@ func _build_hud() -> void:
 	_message_label.add_theme_color_override("font_color", Color(0.74, 0.92, 0.94))
 	_message_label.visible = false
 	root.add_child(_message_label)
+
+func set_environment_status(value: String) -> void:
+	if is_instance_valid(_environment_label):
+		_environment_label.text = value
 
 func set_objective(value: String) -> void:
 	if is_instance_valid(_objective_label):
