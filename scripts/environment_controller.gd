@@ -1,5 +1,7 @@
 extends Node3D
 
+const EnvironmentAudioScript = preload("res://scripts/environment_audio.gd")
+
 signal environment_status_changed(status: String)
 signal wind_changed(strength: float, direction: Vector2)
 
@@ -35,6 +37,8 @@ var _rain_particles: GPUParticles3D
 var _rain_process: ParticleProcessMaterial
 var _follow_target: Node3D
 var _world_reference: Node3D
+var _audio_controller: Node
+var _audio_update_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -43,6 +47,9 @@ func _ready() -> void:
 	_create_sky_and_lighting()
 	_create_cloud_layer()
 	_create_rain_system()
+	_audio_controller = EnvironmentAudioScript.new()
+	_audio_controller.name = "ProceduralEnvironmentAudio"
+	add_child(_audio_controller)
 	_set_weather(Weather.CLEAR)
 	_update_environment()
 	environment_status_changed.emit(get_status_text())
@@ -73,6 +80,13 @@ func _process(delta: float) -> void:
 		_wind_signal_elapsed = fposmod(_wind_signal_elapsed, 0.25)
 		wind_changed.emit(_wind_strength, _wind_direction)
 
+	_audio_update_elapsed += delta
+	if _audio_update_elapsed >= 0.20 and is_instance_valid(_audio_controller):
+		var audio_delta := _audio_update_elapsed
+		_audio_update_elapsed = fposmod(_audio_update_elapsed, 0.20)
+		var daylight := _smooth_range(-0.16, 0.22, sin(_time_of_day * TAU))
+		_audio_controller.call("update_environment", _weather_name(), _wind_strength, daylight, audio_delta)
+
 	_status_elapsed += delta
 	if _status_elapsed >= 1.0:
 		_status_elapsed = fposmod(_status_elapsed, 1.0)
@@ -85,6 +99,15 @@ func set_follow_target(target: Node3D) -> void:
 
 func set_world_reference(world: Node3D) -> void:
 	_world_reference = world
+
+
+func get_audio_controller() -> Node:
+	return _audio_controller
+
+
+func play_bird_call(world_position: Vector3) -> void:
+	if is_instance_valid(_audio_controller):
+		_audio_controller.call("play_bird_call", world_position)
 
 
 func get_wind_strength() -> float:
