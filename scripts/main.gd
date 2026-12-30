@@ -13,6 +13,7 @@ func _ready() -> void:
 	var world = WorldBuilderScript.new()
 	world.name = "ProceduralFrontier"
 	add_child(world)
+	world.set_wildlife_audio(environment_controller)
 	world.build_world()
 	environment_controller.set_world_reference(world)
 
