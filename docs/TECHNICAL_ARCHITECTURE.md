@@ -81,9 +81,19 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - Each species has separate habitat ranges, observation distance, alert radius, roam speed, and flee speed. The current movement uses bounded direct steering, not NavigationServer pathfinding or physical creature collision.
 - The chunk-local `CreatureHerd` receives a first-alert event and forwards it to valid members within 26m. Nearby animals flee from the same threat position. Members unregister when they leave the scene tree, preventing stale group entries during chunk unload.
 - Players can observe either species through the existing interaction system. Per-object observation ranges preserve the existing 4.6m resource interaction default; Field Notes tracks each discovered species once per world session and is not yet saved to disk.
+- Each populated creature chunk also receives up to two deterministic food patches. Mossbacks consume generated grass tufts; Ridgehorns consume low-profile alpine moss. Patches hold three servings, visually deplete when exhausted, and regrow after 24 seconds.
+- The chunk-local herd coordinator owns a small registry of food sources and returns the nearest available patch compatible with a species. Hungry agents periodically request a nearby patch, move to it, consume one serving, and enter a short eat animation. This avoids scanning every resource or patch every frame and lets food disappear naturally when its chunk unloads.
 - `tests/creature_ecology_smoke.gd` is a headless SceneTree test source for deterministic species spawns, habitat bounds, group size/spacing, interaction ranges, distinct Field Notes records, and herd alarm propagation. It is included for a Godot 4.8-capable validation host; no installation or terminal action is expected from the project owner, and no runtime pass is claimed here.
-- Still out of scope: feeding, harvestable grazing resources, predator/prey simulation, hunting, capture/taming, bonding, training, creature ownership persistence, and advanced navigation.
+- Still out of scope: predator/prey simulation, hunting, capture/taming, bonding, training, creature ownership persistence, and advanced navigation.
 
+
+## Build and export workflow
+
+- `export_presets.cfg` defines Android (ARM64), Windows Desktop (x86_64), and Linux/X11 (x86_64) debug exports.
+- `.github/workflows/manual-builds.yml` is triggered only by `workflow_dispatch`. It has no push, pull-request, tag, release, or scheduled trigger. The owner chooses one platform or all platforms from the GitHub Actions Run workflow form.
+- The Android job provisions Java 17 and Android SDK components, then Godot 4.8.0 plus matching export templates. Windows and Linux export jobs use the same pinned engine/export-template version.
+- Build outputs are temporary GitHub Actions artifacts with a one-day retention period. They are debug builds; the Android preset uses the debug signing key and is not a Play Store release.
+- Workflow source and preset presence are repository-verified only. The first manual run and target-device smoke tests are still pending.
 
 ## Rendering and performance
 
