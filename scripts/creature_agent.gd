@@ -351,7 +351,8 @@ func _build_visuals() -> void:
 	_tail_pivot.add_child(tail)
 
 	for visual in _body_root.find_children("*", "MeshInstance3D", true, false):
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if visual is GeometryInstance3D:
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _update_animation(delta: float) -> void:
