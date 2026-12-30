@@ -25,6 +25,7 @@ The first vertical slice is a small frontier region containing:
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
 - Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, and Field Notes discovery.
+- A rare code-generated Shadeprowler predator that patrols local territories, detects nearby herbivores, chases and bites them; wounded prey flee and can be defeated after repeated attacks.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
