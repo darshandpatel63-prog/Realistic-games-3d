@@ -30,18 +30,49 @@ func _ready() -> void:
 
 
 func get_interaction_label() -> String:
-	return "Collect %s  (+%d)" % [display_name, amount]
+	if is_instance_valid(world_source) and world_source.has_method("get_resource_mining_status"):
+		var status: Dictionary = world_source.call("get_resource_mining_status", resource_id, resource_kind)
+		var hits_left := int(status.get("hits_remaining", _get_required_hits()))
+		return "Mine %s  /  %d HITS LEFT" % [display_name, maxi(hits_left, 1)]
+	return "Mine %s  (+%d)" % [display_name, amount]
 
 
 func interact(actor: Node) -> void:
-	if _collected:
+	if _collected or not is_instance_valid(actor):
 		return
+	var mining_power := 1
+	if actor.has_method("get_mining_power"):
+		mining_power = clampi(int(actor.call("get_mining_power")), 1, 3)
+
+	if is_instance_valid(world_source) and world_source.has_method("apply_resource_mining_hit"):
+		var result: Dictionary = world_source.call("apply_resource_mining_hit", resource_id, resource_kind, mining_power)
+		if result.is_empty():
+			return
+		if bool(result.get("complete", false)):
+			_collected = true
+			if actor.has_method("notify_resource_collected"):
+				actor.call("notify_resource_collected", resource_kind, display_name, amount)
+			queue_free()
+		elif actor.has_method("notify_mining_progress"):
+			actor.call("notify_mining_progress", display_name, int(result.get("hits_remaining", 1)))
+		return
+
 	_collected = true
 	if is_instance_valid(world_source) and world_source.has_method("mark_resource_collected"):
 		world_source.call("mark_resource_collected", resource_id)
-	if is_instance_valid(actor) and actor.has_method("notify_resource_collected"):
+	if actor.has_method("notify_resource_collected"):
 		actor.call("notify_resource_collected", resource_kind, display_name, amount)
 	queue_free()
+
+
+func _get_required_hits() -> int:
+	match resource_kind:
+		"quartz":
+			return 3
+		"lumen_crystal":
+			return 4
+		_:
+			return 2
 
 
 func _build_visual() -> void:

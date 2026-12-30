@@ -112,7 +112,9 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add a starter Trail Cloak with cold-weather insulation and persist the equipped gear level.
 - [x] Add a code-generated Wayfarer Shelter near the frontier start; sheltered positions receive wind/rain protection and moderated heat exposure.
 - [ ] Add craftable clothing upgrades, portable shelters, and equipment durability.
-- [ ] Add mining/gathering progression, fishing, cooking, farming, crafting, and reproducible recipes.
+- [x] Add tool-gated multi-hit mining for iron, quartz, and lumen nodes, plus saved partial mining progress.
+- [x] Add a generated Frontier Workbench with Stone → Iron → Crystal Pickaxe upgrades, resource costs, and saved tool tier.
+- [ ] Add fishing, cooking, farming, craftable resource/tool recipes, and portable storage.
 - [ ] Balance survival drain and recovery rates on an actual Android device.
 
 ## Phase 07 — Building and civilization

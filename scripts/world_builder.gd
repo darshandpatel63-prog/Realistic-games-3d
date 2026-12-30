@@ -2,6 +2,7 @@ extends Node3D
 
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
+const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -18,6 +19,7 @@ var _foliage_material: ShaderMaterial
 var _nature_assets: Dictionary = {}
 var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
+var _resource_mining_hits: Dictionary = {}
 var _renewable_resource_ready_at: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
@@ -31,6 +33,7 @@ func build_world() -> void:
 	_create_water()
 	_create_nature_assets()
 	_create_survival_shelter()
+	_create_tool_workbench()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -675,6 +678,15 @@ func get_persistent_state() -> Dictionary:
 		collected_ids.append(str(resource_id))
 	collected_ids.sort()
 
+	var mining_records: Array[Dictionary] = []
+	for resource_id in _resource_mining_hits:
+		var hits_applied := int(_resource_mining_hits[resource_id])
+		if hits_applied > 0 and not _collected_resource_ids.has(resource_id):
+			mining_records.append({"id": str(resource_id), "hits": clampi(hits_applied, 1, 3)})
+	mining_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+
 	var renewable_records: Array[Dictionary] = []
 	var now_unix := int(Time.get_unix_time_from_system())
 	for resource_id in _renewable_resource_ready_at.keys():
@@ -737,6 +749,7 @@ func get_persistent_state() -> Dictionary:
 		"world_seed": world_seed,
 		"rift_anchor_activated": _rift_anchor_activated,
 		"collected_resource_ids": collected_ids,
+		"resource_mining_progress": mining_records,
 		"renewable_resource_cooldowns": renewable_records,
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
@@ -759,6 +772,17 @@ func load_persistent_state(state: Dictionary) -> bool:
 			var resource_id := str(resource_id_value)
 			if not resource_id.is_empty():
 				_collected_resource_ids[resource_id] = true
+
+	_resource_mining_hits.clear()
+	var mining_value = state.get("resource_mining_progress", [])
+	if mining_value is Array:
+		for entry in mining_value:
+			if not entry is Dictionary:
+				continue
+			var resource_id := str(entry.get("id", ""))
+			var hits_applied := clampi(int(entry.get("hits", 0)), 0, 3)
+			if not resource_id.is_empty() and hits_applied > 0 and not _collected_resource_ids.has(resource_id):
+				_resource_mining_hits[resource_id] = hits_applied
 
 	_renewable_resource_ready_at.clear()
 	var renewable_value = state.get("renewable_resource_cooldowns", [])
@@ -886,8 +910,56 @@ func get_renewable_resource_remaining_seconds(resource_id: String) -> int:
 	return maxi(ready_at - int(Time.get_unix_time_from_system()), 0)
 
 
+func get_resource_required_hits(resource_kind: String) -> int:
+	match resource_kind:
+		"quartz":
+			return 3
+		"lumen_crystal":
+			return 4
+		_:
+			return 2
+
+
+func get_resource_mining_status(resource_id: String, resource_kind: String) -> Dictionary:
+	if resource_id.is_empty() or _collected_resource_ids.has(resource_id):
+		return {}
+	var required_hits := get_resource_required_hits(resource_kind)
+	var applied_hits := clampi(int(_resource_mining_hits.get(resource_id, 0)), 0, required_hits)
+	return {
+		"required_hits": required_hits,
+		"hits_applied": applied_hits,
+		"hits_remaining": maxi(required_hits - applied_hits, 0),
+		"complete": false
+	}
+
+
+func apply_resource_mining_hit(resource_id: String, resource_kind: String, mining_power: int) -> Dictionary:
+	if resource_id.is_empty() or _collected_resource_ids.has(resource_id):
+		return {}
+	var required_hits := get_resource_required_hits(resource_kind)
+	var applied_hits := int(_resource_mining_hits.get(resource_id, 0))
+	applied_hits = mini(applied_hits + clampi(mining_power, 1, 3), required_hits)
+	if applied_hits >= required_hits:
+		_resource_mining_hits.erase(resource_id)
+		_collected_resource_ids[resource_id] = true
+		return {
+			"required_hits": required_hits,
+			"hits_applied": required_hits,
+			"hits_remaining": 0,
+			"complete": true
+		}
+	_resource_mining_hits[resource_id] = applied_hits
+	return {
+		"required_hits": required_hits,
+		"hits_applied": applied_hits,
+		"hits_remaining": required_hits - applied_hits,
+		"complete": false
+	}
+
+
 func mark_resource_collected(resource_id: String) -> void:
 	if not resource_id.is_empty():
+		_resource_mining_hits.erase(resource_id)
 		_collected_resource_ids[resource_id] = true
 
 
@@ -1157,6 +1229,13 @@ func _add_shelter_box(
 	collision.position = part_position
 	collision.rotation = part_rotation
 	collision_body.add_child(collision)
+
+
+func _create_tool_workbench() -> void:
+	var bench := ToolWorkbenchScript.new()
+	bench.name = "FrontierToolWorkbench"
+	bench.position = Vector3(4.2, get_height(4.2, -5.0), -5.0)
+	add_child(bench)
 
 
 func _create_water() -> void:

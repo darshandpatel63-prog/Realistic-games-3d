@@ -42,6 +42,9 @@ var _nearest_interactable: Node3D
 var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3}
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
+var _pickaxe_tier := 1
+var _pickaxe_visual: Node3D
+var _pickaxe_head_visual: MeshInstance3D
 var _survival_vitals
 var _environment_source: Node
 var _vitals_hud_timer := 0.0
@@ -86,6 +89,7 @@ func get_persistent_state() -> Dictionary:
 		"first_person": _is_first_person,
 		"mouse_sensitivity": mouse_sensitivity,
 		"thermal_gear_level": _thermal_gear_level,
+		"pickaxe_tier": _pickaxe_tier,
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
@@ -110,6 +114,8 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_thermal_gear_level = clampi(int(state.get("thermal_gear_level", 1)), 0, 2)
 	if is_instance_valid(_thermal_cloak_visual):
 		_thermal_cloak_visual.visible = _thermal_gear_level > 0
+	_pickaxe_tier = clampi(int(state.get("pickaxe_tier", 1)), 1, 3)
+	_refresh_pickaxe_visual()
 	_is_first_person = bool(state.get("first_person", false))
 	if is_instance_valid(_visual_root):
 		_visual_root.visible = not _is_first_person
@@ -175,6 +181,11 @@ func notify_resource_collected(resource_kind: String, display_name: String, quan
 		)
 
 
+func notify_mining_progress(display_name: String, hits_remaining: int) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "MINING  /  %s  /  %d MORE HIT(S)" % [display_name.to_upper(), maxi(hits_remaining, 1)])
+
+
 func notify_resource_unavailable(display_name: String, remaining_seconds: int) -> void:
 	if not is_instance_valid(_hud):
 		return
@@ -209,6 +220,98 @@ func consume_resource(resource_kind: String, quantity: int = 1) -> bool:
 	if is_instance_valid(_hud):
 		_hud.call("set_inventory_status", _format_resource_inventory())
 	return true
+
+
+func get_pickaxe_tier() -> int:
+	return _pickaxe_tier
+
+
+func get_mining_power() -> int:
+	return _pickaxe_tier
+
+
+func upgrade_pickaxe() -> void:
+	if _pickaxe_tier >= 3:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "CRYSTAL PICKAXE  /  MAXIMUM TIER REACHED")
+		return
+
+	var next_tier := _pickaxe_tier + 1
+	var costs: Dictionary
+	if next_tier == 2:
+		costs = {"iron_ore": 6, "quartz": 3}
+	else:
+		costs = {"iron_ore": 10, "quartz": 6, "lumen_crystal": 2}
+
+	var labels := {"iron_ore": "IRON", "quartz": "QUARTZ", "lumen_crystal": "LUMEN"}
+	var missing: Array[String] = []
+	for resource_kind in costs:
+		var required_amount := int(costs[resource_kind])
+		var available_amount := get_resource_count(str(resource_kind))
+		if available_amount < required_amount:
+			missing.append("%s %d/%d" % [str(labels.get(resource_kind, str(resource_kind).to_upper())), available_amount, required_amount])
+	if not missing.is_empty():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "WORKBENCH NEEDS  /  " + "  |  ".join(missing))
+		return
+
+	for resource_kind in costs:
+		consume_resource(str(resource_kind), int(costs[resource_kind]))
+	_pickaxe_tier = next_tier
+	_refresh_pickaxe_visual()
+	if is_instance_valid(_hud):
+		var tier_name := "IRON PICKAXE" if _pickaxe_tier == 2 else "CRYSTAL PICKAXE"
+		_hud.call("show_message", "TOOL UPGRADED  /  %s  /  MINING POWER %d" % [tier_name, _pickaxe_tier])
+
+
+func _refresh_pickaxe_visual() -> void:
+	if not is_instance_valid(_pickaxe_head_visual):
+		return
+	var material := StandardMaterial3D.new()
+	match _pickaxe_tier:
+		1:
+			material.albedo_color = Color(0.42, 0.45, 0.43)
+			material.roughness = 0.88
+		2:
+			material.albedo_color = Color(0.40, 0.47, 0.52)
+			material.metallic = 0.76
+			material.roughness = 0.34
+		3:
+			material.albedo_color = Color(0.17, 0.62, 0.72)
+			material.metallic = 0.58
+			material.roughness = 0.24
+			material.emission_enabled = true
+			material.emission = Color(0.04, 0.28, 0.40)
+			material.emission_energy_multiplier = 0.7
+	_pickaxe_head_visual.material_override = material
+
+
+func _create_pickaxe_visual(parent: Node3D) -> void:
+	_pickaxe_visual = Node3D.new()
+	_pickaxe_visual.name = "EquippedPickaxe"
+	parent.add_child(_pickaxe_visual)
+	var handle_material := StandardMaterial3D.new()
+	handle_material.albedo_color = Color(0.27, 0.17, 0.09)
+	handle_material.roughness = 0.94
+	var handle_mesh := CylinderMesh.new()
+	handle_mesh.top_radius = 0.035
+	handle_mesh.bottom_radius = 0.05
+	handle_mesh.height = 0.88
+	var handle := MeshInstance3D.new()
+	handle.name = "PickaxeHandle"
+	handle.mesh = handle_mesh
+	handle.material_override = handle_material
+	handle.position = Vector3(0.0, -0.68, -0.08)
+	handle.rotation.z = deg_to_rad(-11.0)
+	_pickaxe_visual.add_child(handle)
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(0.70, 0.13, 0.16)
+	_pickaxe_head_visual = MeshInstance3D.new()
+	_pickaxe_head_visual.name = "PickaxeHead"
+	_pickaxe_head_visual.mesh = head_mesh
+	_pickaxe_head_visual.position = Vector3(0.0, -0.28, -0.08)
+	_pickaxe_visual.add_child(_pickaxe_head_visual)
+	_refresh_pickaxe_visual()
 
 
 func notify_creature_bond_progress(creature_name: String, progress: int, required: int) -> void:
@@ -625,6 +728,8 @@ func _build_character_visual() -> void:
 		arm.position.y = -0.34
 		arm_pivot.add_child(arm)
 		_arm_pivots.append(arm_pivot)
+		if side > 0.0:
+			_create_pickaxe_visual(arm_pivot)
 
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.145
