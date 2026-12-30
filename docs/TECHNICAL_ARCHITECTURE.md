@@ -79,6 +79,8 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - `CreatureAgent` assembles a low-poly quadruped from primitive meshes in code. The current rig animates its head, tail, and four legs procedurally; it uses no imported model, skeleton asset, or external animation.
 - The first behavior loop has graze/idle, bounded habitat roaming, and a close-player flee response. Roaming candidates are rechecked against terrain height, slope, and the species' temperature range. This slice uses lightweight direct steering rather than NavigationServer pathfinding or physical creature collision.
 - Players can observe a Mossback through the existing interaction system. The world session records the species once and the HUD shows a small Field Notes count/name line. Discovery is currently session-only and is not saved to disk.
+- Mossback advertises a 16m observation range while its default alert/flee radius is 14m. The player controller uses optional per-object interaction ranges, preserving the existing 4.6m default for resources and other interactables.
+- `tests/creature_ecology_smoke.gd` is a headless SceneTree smoke test for deterministic spawn placement, protected clearings, stable IDs, interaction range, observation uniqueness, and flee-state entry. Run it with `godot --headless --path . --script res://tests/creature_ecology_smoke.gd`; execution in Godot 4.8 is still required before runtime acceptance.
 - This is a foundation, not the complete ecology feature: no capture/taming, bonding, training, herd/social simulation, feeding, hunting, predator/prey loop, or persistent creature ownership is implemented yet.
 
 
