@@ -234,10 +234,25 @@ func _run() -> void:
 		interaction_probe.call("try_interact")
 		_check(int(world.call("get_discovered_creature_count")) == 2, "Ridgehorn gets a separate Field Notes record")
 
-		player_target.global_position = creature.global_position + Vector3(3.0, 0.0, 0.0)
+		var bond_probe = PlayerControllerScript.new()
+		bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
+		creature.call("interact", bond_probe)
+		_check(int(creature.call("get_bond_progress")) == 1, "First Lumen offering builds Mossback trust")
+		_check(int(bond_probe.call("get_resource_count", "lumen_crystal")) == 1, "First bonding attempt consumes one Lumen Crystal")
+		creature.call("interact", bond_probe)
+		_check(bool(creature.call("is_tamed")), "Second Lumen offering bonds a Mossback")
+		_check(bool(world.call("is_creature_tamed", "smoke_test:mossback")), "World session records the bonded creature by stable ID")
+		_check(int(world.call("get_tamed_creature_count")) == 1, "World session counts one bonded companion")
+		_check(int(bond_probe.call("get_resource_count", "lumen_crystal")) == 0, "Successful bonding consumes the required Lumen crystals")
+		_check(not bool(creature.call("is_available_prey")), "Bonded Mossback is excluded from predator prey selection")
+
+		player_target.global_position = creature.global_position + Vector3(5.0, 0.0, 0.0)
 		creature.call("_update_behavior", 0.016)
-		_check(int(creature.get("_state")) == 2, "Mossback enters flee state when the player approaches")
-		_check(int(herd_peer.get("_state")) == 2, "Nearby Mossback herd member reacts to the herd alarm")
+		_check(int(creature.get("_state")) == 5, "Bonded Mossback enters companion follow behaviour")
+		player_target.global_position = herd_peer.global_position + Vector3(3.0, 0.0, 0.0)
+		herd_peer.call("_update_behavior", 0.016)
+		_check(int(herd_peer.get("_state")) == 2, "Wild Mossback still flees when the player approaches")
+		_check(int(creature.get("_state")) != 2, "Bonded Mossback stays calm during the herd alarm")
 
 		var predator = CreaturePredatorScript.new()
 		predator.call("configure", "smoke_test:shadeprowler", creature.position + Vector3(6.0, 0.0, 0.0), 18424, herd_manager, world)
@@ -246,8 +261,8 @@ func _run() -> void:
 		var hunted_prey = predator.call("select_prey_target") as Node3D
 		_check(is_instance_valid(hunted_prey), "Shadeprowler finds a nearby registered herbivore")
 		_check(
-			hunted_prey == creature or hunted_prey == herd_peer,
-			"Shadeprowler selects prey from its own chunk herd"
+			hunted_prey == herd_peer,
+			"Shadeprowler selects the remaining wild herd member, not the bonded companion"
 		)
 		if is_instance_valid(hunted_prey):
 			_check(is_equal_approx(float(hunted_prey.get("_health")), 3.0), "Herbivore begins with three health points")
