@@ -1,6 +1,7 @@
 extends Node3D
 
 signal environment_status_changed(status: String)
+signal wind_changed(strength: float, direction: Vector2)
 
 enum Weather { CLEAR, OVERCAST, RAIN, STORM }
 
@@ -19,6 +20,10 @@ var _rain_strength := 0.0
 var _target_rain_strength := 0.0
 var _sunlight_factor := 1.0
 var _target_sunlight_factor := 1.0
+var _wind_strength := 0.18
+var _target_wind_strength := 0.18
+var _wind_direction := Vector2(-0.88, 0.47)
+var _wind_signal_elapsed := 0.0
 var _status_elapsed := 0.0
 
 var _environment: Environment
@@ -29,6 +34,7 @@ var _cloud_layer: MeshInstance3D
 var _rain_particles: GPUParticles3D
 var _rain_process: ParticleProcessMaterial
 var _follow_target: Node3D
+var _world_reference: Node3D
 
 
 func _ready() -> void:
@@ -52,13 +58,20 @@ func _process(delta: float) -> void:
 	_cloud_amount = lerpf(_cloud_amount, _target_cloud_amount, blend)
 	_rain_strength = lerpf(_rain_strength, _target_rain_strength, blend)
 	_sunlight_factor = lerpf(_sunlight_factor, _target_sunlight_factor, blend)
+	_wind_strength = lerpf(_wind_strength, _target_wind_strength, blend)
 	_rain_particles.amount_ratio = _rain_strength
+	_rain_process.direction = Vector3(_wind_direction.x * _wind_strength * 0.34, -1.0, _wind_direction.y * _wind_strength * 0.34)
 	_update_environment()
 
 	if is_instance_valid(_follow_target):
 		var player_position := _follow_target.global_position
 		_cloud_layer.global_position = Vector3(player_position.x, 88.0, player_position.z)
 		_rain_particles.global_position = player_position + Vector3(0.0, 8.0, 0.0)
+
+	_wind_signal_elapsed += delta
+	if _wind_signal_elapsed >= 0.25:
+		_wind_signal_elapsed = fposmod(_wind_signal_elapsed, 0.25)
+		wind_changed.emit(_wind_strength, _wind_direction)
 
 	_status_elapsed += delta
 	if _status_elapsed >= 1.0:
@@ -70,11 +83,25 @@ func set_follow_target(target: Node3D) -> void:
 	_follow_target = target
 
 
+func set_world_reference(world: Node3D) -> void:
+	_world_reference = world
+
+
+func get_wind_strength() -> float:
+	return _wind_strength
+
+
+func get_wind_direction() -> Vector2:
+	return _wind_direction
+
+
 func get_status_text() -> String:
 	var total_minutes := int(floor(_time_of_day * 1440.0))
 	var hour := int(total_minutes / 60) % 24
 	var minute := total_minutes % 60
-	return "%02d:%02d  |  %s" % [hour, minute, _weather_name()]
+	var temperature := _get_current_temperature()
+	var zone := _temperature_zone_name(temperature)
+	return "%02d:%02d  |  %s  |  %.1f°C %s  |  WIND %d%%" % [hour, minute, _weather_name(), temperature, zone, roundi(_wind_strength * 100.0)]
 
 
 func _create_sky_and_lighting() -> void:
@@ -221,22 +248,29 @@ func _set_weather(weather: int) -> void:
 			_target_cloud_amount = 0.16
 			_target_rain_strength = 0.0
 			_target_sunlight_factor = 1.0
+			_target_wind_strength = 0.18
 		Weather.OVERCAST:
 			_target_cloud_amount = 0.60
 			_target_rain_strength = 0.0
 			_target_sunlight_factor = 0.78
+			_target_wind_strength = 0.34
 		Weather.RAIN:
 			_target_cloud_amount = 0.78
 			_target_rain_strength = 0.72
 			_target_sunlight_factor = 0.67
+			_target_wind_strength = 0.62
 		Weather.STORM:
 			_target_cloud_amount = 0.94
 			_target_rain_strength = 1.0
 			_target_sunlight_factor = 0.48
+			_target_wind_strength = 1.0
 
-	_rain_process.direction = Vector3(-0.10 - _target_cloud_amount * 0.22, -1.0, 0.06)
+	var wind_angle := _weather_rng.randf_range(0.0, TAU)
+	_wind_direction = Vector2(cos(wind_angle), sin(wind_angle)).normalized()
+	_rain_process.direction = Vector3(_wind_direction.x * _target_wind_strength * 0.34, -1.0, _wind_direction.y * _target_wind_strength * 0.34)
 	_rain_process.spread = 4.0 + _target_cloud_amount * 6.0
 	_rain_particles.emitting = _target_rain_strength > 0.05
+	wind_changed.emit(_wind_strength, _wind_direction)
 	environment_status_changed.emit(get_status_text())
 
 
@@ -269,6 +303,46 @@ func _smooth_range(edge_a: float, edge_b: float, value: float) -> float:
 	var t := clampf((value - edge_a) / (edge_b - edge_a), 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t)
 
+
+func _get_current_temperature() -> float:
+	if not is_instance_valid(_world_reference):
+		return 20.0
+
+	var sample_position := Vector3.ZERO
+	if is_instance_valid(_follow_target):
+		sample_position = _follow_target.global_position
+		sample_position.y = float(_world_reference.call("get_height", sample_position.x, sample_position.z))
+
+	var temperature := float(_world_reference.call(
+		"get_temperature_celsius",
+		sample_position.x,
+		sample_position.y,
+		sample_position.z
+	))
+	var daylight := _smooth_range(-0.16, 0.22, sin(_time_of_day * TAU))
+	temperature += lerpf(-3.0, 3.0, daylight)
+
+	match _weather:
+		Weather.OVERCAST:
+			temperature -= 0.8
+		Weather.RAIN:
+			temperature -= 1.8
+		Weather.STORM:
+			temperature -= 3.2
+
+	return temperature
+
+
+func _temperature_zone_name(temperature: float) -> String:
+	if temperature < 5.0:
+		return "FROST"
+	if temperature < 12.0:
+		return "COLD"
+	if temperature < 22.0:
+		return "TEMPERATE"
+	if temperature < 29.0:
+		return "WARM"
+	return "HOT"
 
 func _weather_name() -> String:
 	match _weather:
