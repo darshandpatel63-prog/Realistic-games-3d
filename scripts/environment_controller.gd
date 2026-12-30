@@ -106,8 +106,12 @@ func get_audio_controller() -> Node:
 
 
 func play_bird_call(world_position: Vector3) -> void:
-	if is_instance_valid(_audio_controller):
-		_audio_controller.call("play_bird_call", world_position)
+	if not is_instance_valid(_audio_controller):
+		return
+	if is_instance_valid(_follow_target):
+		if _follow_target.global_position.distance_to(world_position) > 36.0:
+			return
+	_audio_controller.call("play_bird_call", world_position)
 
 
 func get_wind_strength() -> float:
