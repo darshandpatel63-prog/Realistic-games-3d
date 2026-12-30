@@ -79,6 +79,11 @@ func _pursue_target(delta: float) -> void:
 	var target_local := chunk.to_local(_target.global_position)
 	var direction := Vector3(target_local.x - position.x, 0.0, target_local.z - position.z)
 	var distance := direction.length()
+	if distance > SEARCH_RADIUS + 8.0:
+		_target = null
+		_state = Behavior.PATROL
+		_search_timer = SEARCH_INTERVAL
+		return
 	if distance <= BITE_RANGE:
 		_state = Behavior.ATTACK
 		if _attack_cooldown <= 0.0:
