@@ -246,6 +246,34 @@ func _run() -> void:
 		_check(int(bond_probe.call("get_resource_count", "lumen_crystal")) == 0, "Successful bonding consumes the required Lumen crystals")
 		_check(not bool(creature.call("is_available_prey")), "Bonded Mossback is excluded from predator prey selection")
 
+		var ridge_bond_probe = PlayerControllerScript.new()
+		ridge_bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
+		ridgehorn.call("interact", ridge_bond_probe)
+		ridgehorn.call("interact", ridge_bond_probe)
+		_check(int(ridgehorn.call("get_required_bond_feeds")) == 3, "Ridgehorn requires three Lumen offerings")
+		_check(int(ridgehorn.call("get_bond_progress")) == 2, "Two Lumen offerings build partial Ridgehorn trust")
+		_check(not bool(ridgehorn.call("is_tamed")), "Ridgehorn is not bonded before its third offering")
+		ridge_bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 1)
+		ridgehorn.call("interact", ridge_bond_probe)
+		_check(bool(ridgehorn.call("is_tamed")), "Third Lumen offering bonds a Ridgehorn")
+		_check(int(world.call("get_tamed_creature_count")) == 2, "World session records both bonded species")
+
+		var restored_companion = CreatureAgentScript.new()
+		restored_companion.call(
+			"configure",
+			"smoke_test:mossback",
+			creature.position + Vector3(0.0, 0.0, 2.0),
+			18425,
+			world,
+			player_target,
+			"mossback",
+			herd_manager
+		)
+		chunk.add_child(restored_companion)
+		await process_frame
+		_check(bool(restored_companion.call("is_tamed")), "Tamed ownership is restored when a chunk recreates its creature")
+		_check(not bool(restored_companion.call("is_available_prey")), "Restored companion remains protected from predator targeting")
+
 		player_target.global_position = creature.global_position + Vector3(5.0, 0.0, 0.0)
 		creature.call("_update_behavior", 0.016)
 		_check(int(creature.get("_state")) == 5, "Bonded Mossback enters companion follow behaviour")
