@@ -13,6 +13,7 @@ signal sensitivity_step_requested(step: float)
 signal save_requested
 signal eat_requested
 signal drink_requested
+signal building_requested
 
 var _objective_label: Label
 var _prompt_label: Label
@@ -42,6 +43,7 @@ func _ready() -> void:
 	mobile_controls.save_requested.connect(func(): save_requested.emit())
 	mobile_controls.eat_requested.connect(func(): eat_requested.emit())
 	mobile_controls.drink_requested.connect(func(): drink_requested.emit())
+	mobile_controls.building_requested.connect(func(): building_requested.emit())
 
 func _build_hud() -> void:
 	var root := Control.new()

@@ -276,3 +276,16 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add source smoke coverage for forging, costs, all slots, damage, save/load, and invalid values.
 - [ ] Connect future player-targeted creature/combat attacks to `PlayerController.receive_damage()` and validate hit feedback in a runnable Godot 4.8 build.
 - [ ] Validate generated armor visibility, animation fit, and mobile readability on a physical Android device.
+
+
+## Phase 07 add-on — Modular building foundation
+
+- [x] Add code-generated Foundation, Wall, Roof, and Pillar pieces with physical collision.
+- [x] Add two-metre grid snapping, quarter-turn orientation, frontier bounds, slope checks, duplicate-cell rejection, and a 120-piece limit.
+- [x] Add inventory-validated construction costs; failed placement leaves materials untouched.
+- [x] Add desktop B/ N controls and Android BUILD/NEXT touch controls.
+- [x] Persist selected blueprint and placed structure records; restore structures when the world is rebuilt and default legacy saves to an empty base.
+- [x] Add source smoke coverage for placement, costs, snapping, rotation, rejection, and persistence.
+- [ ] Run construction smoke tests in Godot 4.8 and validate collision/mesh fit on Android.
+- [ ] Add storage, utilities, crafting production, repair/defense, and base upgrade progression.
+- [ ] Add NPC schedules, needs, jobs, trade, settlements, and world-driven civilization systems.

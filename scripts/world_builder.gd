@@ -16,6 +16,16 @@ const FoodPreservationBoardScript = preload("res://scripts/food_preservation_boa
 const PortablePantryDockScript = preload("res://scripts/portable_pantry_dock.gd")
 const PantryManifestBoardScript = preload("res://scripts/pantry_manifest_board.gd")
 const PantryModeSwitchScript = preload("res://scripts/pantry_mode_switch.gd")
+const BuildingPieceScript = preload("res://scripts/building_piece.gd")
+
+const BUILD_GRID_SIZE := 2.0
+const MAX_PLAYER_BUILDINGS := 120
+const BUILDING_COSTS := {
+	"foundation": {"plant_scraps": 3, "iron_ore": 1},
+	"wall": {"plant_scraps": 2, "iron_ore": 1},
+	"roof": {"plant_scraps": 2, "quartz": 1},
+	"pillar": {"plant_scraps": 2, "iron_ore": 1}
+}
 
 const SEASON_NAMES := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
 const SEASON_LENGTH_SECONDS := 1800.0
@@ -100,6 +110,7 @@ var _transported_creature_records: Dictionary = {}
 var _rift_anchor_activated := false
 var _survival_shelter_center := Vector3.ZERO
 var _has_survival_shelter := false
+var _placed_building_records: Array[Dictionary] = []
 
 func _process(delta: float) -> void:
 	_season_elapsed_seconds += maxf(delta, 0.0)
@@ -209,6 +220,7 @@ func build_world() -> void:
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
 	_world_streamer.call("setup", self)
+	_restore_placed_buildings()
 
 func set_streaming_target(target: Node3D) -> void:
 	if is_instance_valid(_world_streamer):
@@ -1026,7 +1038,8 @@ func get_persistent_state() -> Dictionary:
 		"season_saved_at_unix": now_unix,
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
-		"transported_creatures": transported_records
+		"transported_creatures": transported_records,
+		"placed_buildings": _placed_building_records.duplicate(true)
 	}
 
 
@@ -1037,6 +1050,32 @@ func load_persistent_state(state: Dictionary) -> bool:
 	if saved_seed is int or saved_seed is float:
 		world_seed = int(saved_seed)
 	_rift_anchor_activated = bool(state.get("rift_anchor_activated", false))
+	_placed_building_records.clear()
+	var building_value = state.get("placed_buildings", [])
+	if building_value is Array:
+		for entry in building_value:
+			if _placed_building_records.size() >= MAX_PLAYER_BUILDINGS:
+				break
+			if not entry is Dictionary:
+				continue
+			var piece_type := str(entry.get("type", ""))
+			if piece_type not in BUILDING_COSTS:
+				continue
+			var cell_x := clampi(int(entry.get("cell_x", 0)), -120, 120)
+			var cell_z := clampi(int(entry.get("cell_z", 0)), -120, 120)
+			var rotation_step := posmod(int(entry.get("rotation_step", 0)), 4)
+			var duplicate_found := false
+			for existing in _placed_building_records:
+				if str(existing.get("type", "")) == piece_type and int(existing.get("cell_x", 99999)) == cell_x and int(existing.get("cell_z", 99999)) == cell_z:
+					duplicate_found = true
+					break
+			if not duplicate_found:
+				_placed_building_records.append({
+					"type": piece_type,
+					"cell_x": cell_x,
+					"cell_z": cell_z,
+					"rotation_step": rotation_step
+				})
 
 	_collected_resource_ids.clear()
 	var collected_value = state.get("collected_resource_ids", [])
@@ -1179,6 +1218,138 @@ func load_persistent_state(state: Dictionary) -> bool:
 				record["release_position"] = _position_from_save_array(release_value)
 			_transported_creature_records[creature_id] = record
 	return true
+
+
+
+func get_placed_building_count() -> int:
+	return _placed_building_records.size()
+
+
+func get_placed_building_records() -> Array[Dictionary]:
+	return _placed_building_records.duplicate(true)
+
+
+func place_building_piece(piece_type: String, actor: Node) -> bool:
+	if not BUILDING_COSTS.has(piece_type):
+		if is_instance_valid(actor) and actor.has_method("notify_build_message"):
+			actor.call("notify_build_message", "UNKNOWN BLUEPRINT")
+		return false
+	if not is_instance_valid(actor) or not actor is Node3D:
+		return false
+	if not actor.has_method("get_resource_count") or not actor.has_method("consume_resource"):
+		_notify_build_actor(actor, "ACTOR CANNOT CRAFT STRUCTURES")
+		return false
+	if _placed_building_records.size() >= MAX_PLAYER_BUILDINGS:
+		_notify_build_actor(actor, "BASE LIMIT REACHED  /  MAX %d PIECES" % MAX_PLAYER_BUILDINGS)
+		return false
+
+	var actor_3d := actor as Node3D
+	var forward := -actor_3d.global_basis.z
+	if actor.has_method("get_build_forward"):
+		var forward_value = actor.call("get_build_forward")
+		if forward_value is Vector3:
+			forward = forward_value
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var target := actor_3d.global_position + forward * 4.0
+	var cell_x := roundi(target.x / BUILD_GRID_SIZE)
+	var cell_z := roundi(target.z / BUILD_GRID_SIZE)
+	var world_x := float(cell_x) * BUILD_GRID_SIZE
+	var world_z := float(cell_z) * BUILD_GRID_SIZE
+	var world_limit := maxf(world_size * 0.5 - BUILD_GRID_SIZE, BUILD_GRID_SIZE)
+	if absf(world_x) > world_limit or absf(world_z) > world_limit:
+		_notify_build_actor(actor, "OUTSIDE THE BUILDABLE FRONTIER")
+		return false
+	if Vector2(target.x - actor_3d.global_position.x, target.z - actor_3d.global_position.z).length() > 5.0:
+		_notify_build_actor(actor, "MOVE CLOSER TO THE BUILD SITE")
+		return false
+
+	for existing in _placed_building_records:
+		if str(existing.get("type", "")) == piece_type and int(existing.get("cell_x", 99999)) == cell_x and int(existing.get("cell_z", 99999)) == cell_z:
+			_notify_build_actor(actor, "THIS %s IS ALREADY BUILT HERE" % piece_type.to_upper())
+			return false
+
+	var height_samples := [
+		get_height(world_x - 0.85, world_z - 0.85),
+		get_height(world_x + 0.85, world_z - 0.85),
+		get_height(world_x - 0.85, world_z + 0.85),
+		get_height(world_x + 0.85, world_z + 0.85)
+	]
+	var lowest_height := float(height_samples[0])
+	var highest_height := float(height_samples[0])
+	for sample in height_samples:
+		lowest_height = minf(lowest_height, float(sample))
+		highest_height = maxf(highest_height, float(sample))
+	if highest_height - lowest_height > 1.15:
+		_notify_build_actor(actor, "GROUND IS TOO STEEP  /  CHOOSE A FLATTER CELL")
+		return false
+
+	var costs: Dictionary = BUILDING_COSTS[piece_type]
+	var missing: Array[String] = []
+	for resource_kind in costs:
+		var required := int(costs[resource_kind])
+		var available := int(actor.call("get_resource_count", str(resource_kind))) if actor.has_method("get_resource_count") else 0
+		if available < required:
+			missing.append("%s %d/%d" % [str(resource_kind).replace("_", " ").to_upper(), available, required])
+	if not missing.is_empty():
+		_notify_build_actor(actor, "NEEDS  /  " + "  |  ".join(missing))
+		return false
+
+	var rotation_step := posmod(roundi(actor_3d.rotation.y / (PI * 0.5)), 4)
+	if actor.has_method("get_build_rotation_step"):
+		rotation_step = int(actor.call("get_build_rotation_step"))
+	for resource_kind in costs:
+		if not bool(actor.call("consume_resource", str(resource_kind), int(costs[resource_kind]))):
+			_notify_build_actor(actor, "MATERIAL CHECK FAILED  /  NO PIECE WAS PLACED")
+			return false
+
+	var record := {
+		"type": piece_type,
+		"cell_x": cell_x,
+		"cell_z": cell_z,
+		"rotation_step": rotation_step
+	}
+	_placed_building_records.append(record)
+	_spawn_building_piece(record)
+	_notify_build_actor(
+		actor,
+		"%s PLACED  /  GRID %d, %d  /  %d OF %d PIECES" % [
+			piece_type.to_upper(),
+			cell_x,
+			cell_z,
+			_placed_building_records.size(),
+			MAX_PLAYER_BUILDINGS
+		]
+	)
+	return true
+
+
+func _notify_build_actor(actor: Node, message: String) -> void:
+	if is_instance_valid(actor) and actor.has_method("notify_build_message"):
+		actor.call("notify_build_message", message)
+
+
+func _restore_placed_buildings() -> void:
+	for record in _placed_building_records:
+		_spawn_building_piece(record)
+
+
+func _spawn_building_piece(record: Dictionary) -> void:
+	var piece_type := str(record.get("type", ""))
+	if not BUILDING_COSTS.has(piece_type):
+		return
+	var cell_x := int(record.get("cell_x", 0))
+	var cell_z := int(record.get("cell_z", 0))
+	var rotation_step := posmod(int(record.get("rotation_step", 0)), 4)
+	var world_x := float(cell_x) * BUILD_GRID_SIZE
+	var world_z := float(cell_z) * BUILD_GRID_SIZE
+	var ground_height := get_height(world_x, world_z)
+	var piece := BuildingPieceScript.new()
+	piece.name = "PlayerBuilt_%s_%d_%d" % [piece_type, cell_x, cell_z]
+	piece.call("configure", piece_type, Vector3(world_x, ground_height, world_z), rotation_step)
+	add_child(piece)
 
 
 func _sync_live_tamed_companions() -> void:

@@ -20,6 +20,13 @@ const ARMOR_SLOT_PROTECTION := {
 	"chest": [0.10, 0.16, 0.22],
 	"boots": [0.04, 0.06, 0.08]
 }
+const BUILD_PIECE_ORDER := ["foundation", "wall", "roof", "pillar"]
+const BUILD_PIECE_LABELS := {
+	"foundation": "FOUNDATION",
+	"wall": "WALL",
+	"roof": "ROOF",
+	"pillar": "PILLAR"
+}
 const PANTRY_CAPACITY_UNITS := 24
 const PANTRY_RESOURCE_WEIGHTS := {
 	"food_ration": 2,
@@ -89,6 +96,7 @@ var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "whea
 var _selected_crop_seed := "wheat"
 var _selected_plant_recipe := "flatbread"
 var _selected_preservation_recipe := "dried_berries"
+var _selected_build_piece := "foundation"
 var _pantry_inventory: Dictionary = {}
 var _selected_pantry_resource := "food_ration"
 var _pantry_transfer_mode := "store"
@@ -155,6 +163,7 @@ func get_persistent_state() -> Dictionary:
 		"selected_crop_seed": _selected_crop_seed,
 		"selected_plant_recipe": _selected_plant_recipe,
 		"selected_preservation_recipe": _selected_preservation_recipe,
+		"selected_build_piece": _selected_build_piece,
 		"pantry_inventory": _pantry_inventory.duplicate(true),
 		"selected_pantry_resource": _selected_pantry_resource,
 		"pantry_transfer_mode": _pantry_transfer_mode,
@@ -226,6 +235,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_selected_preservation_recipe = str(state.get("selected_preservation_recipe", "dried_berries"))
 	if _selected_preservation_recipe not in ["dried_berries", "dried_fruit", "dried_vegetables"]:
 		_selected_preservation_recipe = "dried_berries"
+	_selected_build_piece = str(state.get("selected_build_piece", "foundation"))
+	if _selected_build_piece not in BUILD_PIECE_ORDER:
+		_selected_build_piece = "foundation"
 	_pantry_inventory.clear()
 	var pantry_value = state.get("pantry_inventory", {})
 	if pantry_value is Dictionary:
@@ -1176,6 +1188,61 @@ func apply_compost_to_crop(plot_id: String, world_source: Node) -> bool:
 	return true
 
 
+
+func get_build_forward() -> Vector3:
+	var forward := -global_basis.z
+	if is_instance_valid(_camera_pivot):
+		forward = -_camera_pivot.global_basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
+		forward = Vector3.FORWARD
+	return forward.normalized()
+
+
+func get_build_rotation_step() -> int:
+	var yaw := rotation.y
+	if is_instance_valid(_camera_pivot):
+		yaw = _camera_pivot.global_rotation.y
+	return posmod(roundi(yaw / (PI * 0.5)), 4)
+
+
+func get_selected_build_piece() -> String:
+	return _selected_build_piece
+
+
+func get_selected_build_piece_label() -> String:
+	return str(BUILD_PIECE_LABELS.get(_selected_build_piece, "FOUNDATION"))
+
+
+func cycle_build_piece() -> void:
+	var current_index := BUILD_PIECE_ORDER.find(_selected_build_piece)
+	_selected_build_piece = str(BUILD_PIECE_ORDER[(current_index + 1) % BUILD_PIECE_ORDER.size()])
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "BUILD PLAN  /  %s  /  PRESS BUILD TO PLACE" % get_selected_build_piece_label())
+
+
+func place_selected_building() -> bool:
+	if not is_instance_valid(_world_source) or not _world_source.has_method("place_building_piece"):
+		notify_build_message("BUILD SYSTEM IS NOT AVAILABLE")
+		return false
+	var placed := bool(_world_source.call("place_building_piece", _selected_build_piece, self))
+	if placed:
+		_refresh_inventory_status()
+	return placed
+
+
+func place_next_building() -> bool:
+	var placed := place_selected_building()
+	if placed:
+		cycle_build_piece()
+	return placed
+
+
+func notify_build_message(message: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "BUILD  /  " + message)
+
+
 func notify_farm_message(message: String) -> void:
 	if is_instance_valid(_hud):
 		_hud.call("show_message", "FARM  /  " + message)
@@ -1647,6 +1714,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		eat_ration()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_G:
 		drink_water()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
+		place_selected_building()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N:
+		cycle_build_piece()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(event.relative * mouse_sensitivity)
 	elif event is InputEventScreenDrag:

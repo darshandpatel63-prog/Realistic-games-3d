@@ -55,6 +55,8 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Interact / mine / repair bench / fish / cook / mill / cookbook / food drying / pantry | E |
 | Capture / release a calm wild creature | C |
 | Train a nearby bonded companion | T |
+| Cycle building blueprint | N |
+| Place selected building piece | B |
 | Eat available food (cooked plant meals first) | F |
 | Drink clean water | G |
 | Save game | F5 |
@@ -62,17 +64,17 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use (including mining, fishing, workbench upgrades/repairs, the grain mill, cookbook recipe selection, campfire cooking, seed selection, crop planting, watering, harvesting, and pantry stations), Capsule, TRAIN, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, BUILD, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. BUILD places the current snapped construction piece and automatically advances to the next blueprint after a successful placement. Use continues to handle mining, fishing, workbench upgrades/repairs, cooking, farming, and pantry stations. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
 ## Save slots, Continue, and New Expedition
 
 The game opens with a local expedition menu. It provides **Continue**, **New Expedition**, and **Save Slots**. Three independent local slots can hold separate worlds. Continue opens the most recently saved valid slot; Save Slots lets you load or delete a selected expedition. Starting a new expedition in an occupied slot requires an explicit overwrite confirmation.
 
-Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including typed crop seeds, wheat flour, prepared plant meals, dried berries/fruit/vegetables, crop-specific food, fruit, plant scraps, compost, forage, and optional fish), selected crop seed, selected cooking recipe, selected preservation recipe, pantry contents and transfer selection/mode, current season/calendar progress, rainwater storage, and automatic-irrigation settings, survival vitals, starter food/water stock, and Rift Anchor objective state.
+Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including typed crop seeds, wheat flour, prepared plant meals, dried berries/fruit/vegetables, crop-specific food, fruit, plant scraps, compost, forage, and optional fish), selected crop seed, selected cooking recipe, selected preservation recipe, pantry contents and transfer selection/mode, current season/calendar progress, rainwater storage, and automatic-irrigation settings, survival vitals, starter food/water stock, Rift Anchor objective state, player-built structure type/grid/rotation records, and the selected construction blueprint.
 
 The previous single-save format is detected as a legacy expedition and copied into Slot 1 on first load; the original legacy file is left in place until Slot 1 is explicitly deleted. Starting a new expedition generates a new world seed. All saves stay on the device—there is no account or cloud sync.
 
-Procedural terrain and assets are regenerated from the selected world's seed. Wild berry and clear-spring cooldowns are saved per source, so chunk reloads and application restarts do not reset their regrowth timers. Partial ore-mining strikes and the equipped pickaxe tier and current durability are also saved. Detailed creature hunger/health, day/night and weather progression, future mission systems, and arbitrary player-built structures are not yet persisted; the separate four-season crop calendar is persisted and catches up while the game is closed. Additional craftable resource/tool recipes, equipment durability, and full weather/time progression persistence remain future survival slices.
+Procedural terrain and assets are regenerated from the selected world's seed. Wild berry and clear-spring cooldowns are saved per source, so chunk reloads and application restarts do not reset their regrowth timers. Partial ore-mining strikes and the equipped pickaxe tier and current durability are also saved. Detailed creature hunger/health, day/night and weather progression, future mission systems, and advanced base systems beyond the current modular construction pieces are not yet persisted. Player-built Foundations, Walls, Roofs, and Pillars are stored in the world save. The separate four-season crop calendar is persisted and catches up while the game is closed. Full weather/time progression and broader production recipes remain future survival slices.
 
 ## Rainwater irrigation and farming
 
@@ -139,3 +141,14 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs
 - Persist each equipped slot and the next forge selection; legacy saves restore empty armor slots.
 - Add `tests/armor_protection_smoke.gd` for crafting costs, slot progression, damage reduction, save/load, and invalid save values.
 - Source validation is documented separately from Godot 4.8 runtime acceptance; this phase has not been device/runtime validated.
+
+
+## Modular player building — Phase 07 foundation
+
+- Use **N / NEXT** to cycle the Foundation, Wall, Roof, and Pillar blueprints; use **B / BUILD** to place the selected piece on the two-metre world grid in front of the explorer. Android exposes matching NEXT and BUILD touch buttons.
+- All pieces use code-generated geometry and collision—no imported 3D models. Foundations, walls, roofs, and support pillars can be combined into modular shelters and base layouts.
+- Construction validates the buildable world boundary, ground slope, duplicate piece type/cell, inventory costs, and a 120-piece player-build limit before placement. Failed validation consumes no materials.
+- Foundation costs 3 Plant Scraps + 1 Iron Ore; Wall costs 2 Plant Scraps + 1 Iron Ore; Roof costs 2 Plant Scraps + 1 Quartz; Pillar costs 2 Plant Scraps + 1 Iron Ore.
+- Placed structures and the selected blueprint are saved in the existing local world/player save slots. Older saves safely load with no player-built structures.
+- This is the first construction slice. Storage containers, utilities, production chains, defensive systems, NPC settlements, and civilization progression remain subsequent work.
+- Source smoke-test coverage is in `tests/building_system_smoke.gd`; Godot 4.8 runtime and device acceptance remain pending.
