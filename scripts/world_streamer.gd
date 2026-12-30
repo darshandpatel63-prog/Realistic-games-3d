@@ -151,7 +151,7 @@ func _create_chunk_nature(chunk: Node3D, coordinate: Vector2i) -> void:
 
 	var assets: Dictionary = _world_source.call("get_nature_assets")
 	var nature_data: Dictionary = _world_source.call("get_chunk_nature_spawns", coordinate, chunk_size)
-	var tree_spawns: Array = nature_data.get("trees", [])
+	var tree_spawns: Array[Dictionary] = nature_data.get("trees", [])
 	var rock_spawns: Array = nature_data.get("rocks", [])
 
 	var pine_trees: Array[Dictionary] = []
