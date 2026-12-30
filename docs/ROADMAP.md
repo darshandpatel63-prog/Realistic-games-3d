@@ -58,21 +58,20 @@ The game is developed as one repository and one coherent project. Each milestone
 ## Phase 05 — Creatures and ecology
 
 ### Implemented in source; runtime acceptance pending
-- Mossback, the first code-generated herbivore, assembled from primitive meshes with a readable quadruped body plan.
-- Procedural head, tail, and four-leg animation; no imported rig, model, or animation.
-- Deterministic chunk-owned habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
-- Graze/roam behavior, bounded habitat movement, and close-player sensing that triggers a flee response.
-- Per-creature interaction range allows a player to record an observation before the animal's flee response makes close approach difficult.
-- Observe interaction and a session-only Field Notes species discovery record.
-- A headless smoke-test script at `tests/creature_ecology_smoke.gd` covers deterministic habitats, protected clearings, creature registration, observation range, one-time discovery, and flee state.
+- Mossback lowland herbivore and Ridgehorn highland herbivore, each with distinct code-generated proportions, coat materials, head/neck shapes, legs, horns, habitat limits, alert ranges, and movement speeds.
+- Procedural head, tail, and four-leg animation for both species; no imported rig, model, or animation.
+- Deterministic species selection and chunk-owned habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
+- Small same-species groups of up to two creatures in suitable chunks, with stable per-chunk IDs and clustered spawn positions.
+- Graze/roam behavior, bounded habitat movement, and species-specific player sensing that triggers a flee response.
+- A lightweight per-chunk Herd Coordinator. When one creature detects the player, nearby group members within 26m receive an alarm and flee from the same threat.
+- Per-species observation range, observe interaction, and session-only Field Notes discovery records.
+- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic spawns, species habitat constraints, group density, distinct Field Notes records, and herd alarm propagation.
 
 ### Remaining work
-- [ ] Run `godot --headless --path . --script res://tests/creature_ecology_smoke.gd` with Godot 4.8 and resolve any engine/parser/runtime errors.
-- [ ] Validate actual creature visibility and chunk unload/reload in the Godot editor.
+- [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
+- [ ] Validate actual creature visibility, herd response, and chunk unload/reload in a runnable build.
 - [ ] Validate interaction and flee behavior on a physical Android device.
-- [ ] Add multiple species with distinct body plans, habitats, and behavior profiles.
 - [ ] Add food seeking, grazing resources, predator/prey relationships, and hunting.
-- [ ] Add social groups, herd response, and species-specific sensing.
 - [ ] Add capture/taming, bonding, training, and persistent creature records.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
