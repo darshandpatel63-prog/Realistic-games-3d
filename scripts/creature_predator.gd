@@ -9,6 +9,7 @@ const CHUNK_EDGE := 64.0
 
 var predator_id := ""
 var _herd_controller: Node
+var _world: Node
 var _home_position := Vector3.ZERO
 var _target: Node3D
 var _patrol_target := Vector3.ZERO
@@ -24,11 +25,12 @@ var _tail_pivot: Node3D
 var _leg_pivots: Array[Node3D] = []
 
 
-func configure(id: String, home_position: Vector3, seed: int, herd_controller: Node) -> void:
+func configure(id: String, home_position: Vector3, seed: int, herd_controller: Node, world_source: Node) -> void:
 	predator_id = id
 	_home_position = home_position
 	_rng.seed = seed
 	_herd_controller = herd_controller
+	_world = world_source
 	_gait_phase = _rng.randf_range(0.0, TAU)
 	_search_timer = _rng.randf_range(0.4, 1.1)
 	_patrol_timer = _rng.randf_range(1.0, 3.0)
@@ -129,7 +131,11 @@ func _face_direction(direction: Vector3, delta: float) -> void:
 
 
 func _update_ground_height(delta: float, chunk: Node3D) -> void:
-	position.y = lerpf(position.y, _home_position.y, clampf(delta * 8.0, 0.0, 1.0))
+	var target_height := _home_position.y
+	if is_instance_valid(_world) and _world.has_method("get_height"):
+		var origin := chunk.global_position
+		target_height = float(_world.call("get_height", origin.x + position.x, origin.z + position.z))
+	position.y = lerpf(position.y, target_height, clampf(delta * 8.0, 0.0, 1.0))
 
 
 func _update_animation(delta: float) -> void:
