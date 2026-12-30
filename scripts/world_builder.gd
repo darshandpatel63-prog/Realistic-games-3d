@@ -23,11 +23,14 @@ var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
 var _rift_anchor_activated := false
+var _survival_shelter_center := Vector3.ZERO
+var _has_survival_shelter := false
 
 func build_world() -> void:
 	_configure_noise()
 	_create_water()
 	_create_nature_assets()
+	_create_survival_shelter()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -1052,6 +1055,109 @@ func _terrain_color(height: float, normal: Vector3, world_x: float = 0.0, world_
 	if normal.y < 0.86:
 		color = color.lerp(rock, clampf((0.86 - normal.y) * 3.2, 0.0, 0.88))
 	return color
+
+
+func get_survival_shelter_center() -> Vector3:
+	return _survival_shelter_center
+
+
+func is_position_sheltered(world_position: Vector3) -> bool:
+	if not _has_survival_shelter:
+		return false
+	var local_position := world_position - _survival_shelter_center
+	return (
+		absf(local_position.x) <= 2.25
+		and absf(local_position.z) <= 2.45
+		and local_position.y >= -0.4
+		and local_position.y <= 3.15
+	)
+
+
+func _create_survival_shelter() -> void:
+	_survival_shelter_center = Vector3(-7.0, get_height(-7.0, -2.0), -2.0)
+	_has_survival_shelter = true
+	var shelter := Node3D.new()
+	shelter.name = "GeneratedWayfarerShelter"
+	shelter.position = _survival_shelter_center
+	add_child(shelter)
+
+	var timber := StandardMaterial3D.new()
+	timber.albedo_color = Color(0.25, 0.16, 0.10)
+	timber.roughness = 0.96
+	var roof_material := StandardMaterial3D.new()
+	roof_material.albedo_color = Color(0.25, 0.31, 0.29)
+	roof_material.roughness = 0.88
+	var wall_material := StandardMaterial3D.new()
+	wall_material.albedo_color = Color(0.34, 0.25, 0.17)
+	wall_material.roughness = 0.95
+
+	var collision_body := StaticBody3D.new()
+	collision_body.name = "ShelterCollision"
+	shelter.add_child(collision_body)
+	for x_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			_add_shelter_box(
+				shelter,
+				collision_body,
+				"ShelterPost",
+				Vector3(0.22, 2.72, 0.22),
+				Vector3(x_sign * 2.35, 1.36, z_sign * 2.52),
+				timber
+			)
+	_add_shelter_box(
+		shelter,
+		collision_body,
+		"ShelterRoof",
+		Vector3(5.35, 0.28, 5.8),
+		Vector3(0.0, 2.78, 0.0),
+		roof_material,
+		Vector3(0.0, 0.0, -0.035)
+	)
+	_add_shelter_box(
+		shelter,
+		collision_body,
+		"ShelterBackWall",
+		Vector3(4.95, 2.05, 0.18),
+		Vector3(0.0, 1.02, 2.75),
+		wall_material
+	)
+	_add_shelter_box(
+		shelter,
+		collision_body,
+		"ShelterSideWall",
+		Vector3(0.18, 1.92, 5.25),
+		Vector3(-2.62, 0.96, 0.0),
+		wall_material
+	)
+
+
+func _add_shelter_box(
+	shelter: Node3D,
+	collision_body: StaticBody3D,
+	part_name: String,
+	part_size: Vector3,
+	part_position: Vector3,
+	material: Material,
+	part_rotation: Vector3 = Vector3.ZERO
+) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = part_size
+	var visual := MeshInstance3D.new()
+	visual.name = part_name
+	visual.mesh = mesh
+	visual.material_override = material
+	visual.position = part_position
+	visual.rotation = part_rotation
+	shelter.add_child(visual)
+
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = part_size
+	collision.shape = shape
+	collision.position = part_position
+	collision.rotation = part_rotation
+	collision_body.add_child(collision)
+
 
 func _create_water() -> void:
 	var water_mesh := PlaneMesh.new()

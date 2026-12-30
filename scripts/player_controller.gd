@@ -40,6 +40,8 @@ var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
 var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3}
+var _thermal_gear_level := 1
+var _thermal_cloak_visual: MeshInstance3D
 var _survival_vitals
 var _environment_source: Node
 var _vitals_hud_timer := 0.0
@@ -83,6 +85,7 @@ func get_persistent_state() -> Dictionary:
 		"camera_pitch": _camera_pivot.rotation.x if is_instance_valid(_camera_pivot) else deg_to_rad(-14.0),
 		"first_person": _is_first_person,
 		"mouse_sensitivity": mouse_sensitivity,
+		"thermal_gear_level": _thermal_gear_level,
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
@@ -104,6 +107,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 			deg_to_rad(24.0)
 		)
 	mouse_sensitivity = clampf(float(state.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.008)
+	_thermal_gear_level = clampi(int(state.get("thermal_gear_level", 1)), 0, 2)
+	if is_instance_valid(_thermal_cloak_visual):
+		_thermal_cloak_visual.visible = _thermal_gear_level > 0
 	_is_first_person = bool(state.get("first_person", false))
 	if is_instance_valid(_visual_root):
 		_visual_root.visible = not _is_first_person
@@ -406,7 +412,19 @@ func _update_survival_vitals(delta: float, sprinting: bool, moving: bool) -> voi
 			rain_strength = float(_environment_source.call("get_rain_strength"))
 		if _environment_source.has_method("get_wind_strength"):
 			wind_strength = float(_environment_source.call("get_wind_strength"))
-	_survival_vitals.update(delta, sprinting, moving, ambient_temperature, rain_strength, wind_strength)
+	var sheltered := false
+	if is_instance_valid(_world_source) and _world_source.has_method("is_position_sheltered"):
+		sheltered = bool(_world_source.call("is_position_sheltered", global_position))
+	_survival_vitals.update(
+		delta,
+		sprinting,
+		moving,
+		ambient_temperature,
+		rain_strength,
+		wind_strength,
+		get_thermal_clothing_insulation(),
+		sheltered
+	)
 	_vitals_hud_timer -= delta
 	if _vitals_hud_timer <= 0.0:
 		_vitals_hud_timer = 0.5
@@ -416,6 +434,20 @@ func _update_survival_vitals(delta: float, sprinting: bool, moving: bool) -> voi
 func _update_survival_hud(_force: bool = false) -> void:
 	if is_instance_valid(_hud) and is_instance_valid(_survival_vitals) and _hud.has_method("set_survival_status"):
 		_hud.call("set_survival_status", _survival_vitals.get_status_text())
+
+
+func get_thermal_gear_level() -> int:
+	return _thermal_gear_level
+
+
+func get_thermal_clothing_insulation() -> float:
+	match _thermal_gear_level:
+		1:
+			return 0.35
+		2:
+			return 0.52
+		_:
+			return 0.0
 
 
 func get_resource_count(resource_kind: String) -> int:
@@ -516,6 +548,21 @@ func _build_character_visual() -> void:
 	body.mesh = body_mesh
 	body.material_override = suit_material
 	_torso_pivot.add_child(body)
+
+	var cloak_material := StandardMaterial3D.new()
+	cloak_material.albedo_color = Color(0.34, 0.20, 0.12)
+	cloak_material.roughness = 0.94
+	var cloak_mesh := CylinderMesh.new()
+	cloak_mesh.top_radius = 0.37
+	cloak_mesh.bottom_radius = 0.43
+	cloak_mesh.height = 0.94
+	cloak_mesh.radial_segments = 10
+	_thermal_cloak_visual = MeshInstance3D.new()
+	_thermal_cloak_visual.name = "GeneratedTrailCloak"
+	_thermal_cloak_visual.mesh = cloak_mesh
+	_thermal_cloak_visual.material_override = cloak_material
+	_thermal_cloak_visual.position.y = -0.04
+	_torso_pivot.add_child(_thermal_cloak_visual)
 
 	var backpack_mesh := BoxMesh.new()
 	backpack_mesh.size = Vector3(0.48, 0.62, 0.25)

@@ -8,6 +8,8 @@ var _stamina := MAX_STAT
 var _hunger := MAX_STAT
 var _hydration := MAX_STAT
 var _body_temperature := STARTING_BODY_TEMPERATURE
+var _clothing_insulation := 0.0
+var _is_sheltered := false
 
 
 func update(
@@ -16,11 +18,16 @@ func update(
 	is_moving: bool,
 	ambient_temperature: float,
 	rain_strength: float,
-	wind_strength: float
+	wind_strength: float,
+	clothing_insulation: float = 0.0,
+	is_sheltered: bool = false
 ) -> void:
 	var step := maxf(delta, 0.0)
 	if step <= 0.0:
 		return
+
+	_clothing_insulation = clampf(clothing_insulation, 0.0, 0.8)
+	_is_sheltered = is_sheltered
 
 	if is_sprinting and is_moving:
 		_stamina = maxf(_stamina - 17.0 * step, 0.0)
@@ -41,10 +48,15 @@ func update(
 	var thermal_offset := clampf((ambient_temperature - 20.0) * 0.12, -3.8, 2.6)
 	var thermal_target := STARTING_BODY_TEMPERATURE + thermal_offset
 	if ambient_temperature < 18.0:
-		thermal_target -= clampf(wind_strength, 0.0, 1.0) * 1.2
-		thermal_target -= clampf(rain_strength, 0.0, 1.0) * 0.8
+		var wind_exposure := clampf(wind_strength, 0.0, 1.0) * (1.0 - _clothing_insulation * 0.85)
+		var rain_exposure := clampf(rain_strength, 0.0, 1.0) * (1.0 - _clothing_insulation * 0.90)
+		thermal_target -= wind_exposure * 1.2
+		thermal_target -= rain_exposure * 0.8
+		thermal_target += _clothing_insulation * 2.0
 	elif ambient_temperature > 30.0:
 		thermal_target += clampf(rain_strength, 0.0, 1.0) * 0.25
+	if _is_sheltered:
+		thermal_target = lerpf(thermal_target, STARTING_BODY_TEMPERATURE, 0.55)
 	_body_temperature = move_toward(_body_temperature, thermal_target, 0.018 * step)
 
 	var health_loss := 0.0
@@ -141,6 +153,10 @@ func get_status_text() -> String:
 		roundi(_hydration),
 		_body_temperature
 	]
+	if _clothing_insulation > 0.01:
+		status += "  /  TRAIL CLOAK"
+	if _is_sheltered:
+		status += "  /  SHELTERED"
 	if is_critical():
 		status += "  /  WARNING"
 	return status
