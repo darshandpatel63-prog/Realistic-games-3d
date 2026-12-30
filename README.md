@@ -24,7 +24,7 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
-- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands, two-rank Trail Training, and non-lethal Field Capsule transport.
+- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands with cross-chunk travel and same-session position restoration, two-rank Trail Training, and non-lethal Field Capsule transport.
 - A rare code-generated Shadeprowler predator that patrols local territories, detects nearby wild herbivores, chases and bites them; wounded prey flee and can be defeated after repeated attacks. Bonded companions are excluded from its prey registry.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.

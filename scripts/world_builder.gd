@@ -377,7 +377,12 @@ func get_discovered_creature_names() -> Array[String]:
 	names.sort()
 	return names
 
-func register_tamed_creature(creature_id: String, species_id: String, display_name: String) -> bool:
+func register_tamed_creature(
+	creature_id: String,
+	species_id: String,
+	display_name: String,
+	initial_position: Vector3 = Vector3.ZERO
+) -> bool:
 	if creature_id.is_empty() or species_id.is_empty() or display_name.is_empty():
 		return false
 	if _tamed_creature_records.has(creature_id):
@@ -385,7 +390,9 @@ func register_tamed_creature(creature_id: String, species_id: String, display_na
 	_tamed_creature_records[creature_id] = {
 		"species_id": species_id,
 		"display_name": display_name,
-		"training_level": 0
+		"training_level": 0,
+		"current_position": initial_position,
+		"stays": false
 	}
 	return true
 
@@ -400,6 +407,58 @@ func get_tamed_creature_count() -> int:
 
 func get_tamed_creature_records() -> Dictionary:
 	return _tamed_creature_records.duplicate(true)
+
+
+func get_tamed_creature_record(creature_id: String) -> Dictionary:
+	var record: Dictionary = _tamed_creature_records.get(creature_id, {})
+	return record.duplicate(true)
+
+
+func update_tamed_creature_position(creature_id: String, world_position: Vector3) -> bool:
+	if not _tamed_creature_records.has(creature_id):
+		return false
+	var record: Dictionary = _tamed_creature_records[creature_id]
+	record["current_position"] = world_position
+	_tamed_creature_records[creature_id] = record
+	return true
+
+
+func set_tamed_creature_command(creature_id: String, stays: bool) -> bool:
+	if not _tamed_creature_records.has(creature_id):
+		return false
+	var record: Dictionary = _tamed_creature_records[creature_id]
+	record["stays"] = stays
+	_tamed_creature_records[creature_id] = record
+	return true
+
+
+func get_chunk_tamed_creature_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var safe_chunk_size := maxf(chunk_size, 1.0)
+	for creature_id in _tamed_creature_records:
+		var record: Dictionary = _tamed_creature_records[creature_id]
+		var world_position: Vector3 = record.get("current_position", Vector3.ZERO)
+		var current_chunk := Vector2i(
+			floori(world_position.x / safe_chunk_size),
+			floori(world_position.z / safe_chunk_size)
+		)
+		if current_chunk != coordinate:
+			continue
+		spawns.append({
+			"id": str(creature_id),
+			"species": str(record.get("species_id", "mossback")),
+			"seed": int(hash(str(creature_id))) & 0x7fffffff,
+			"local_position": Vector3(
+				world_position.x - float(coordinate.x) * safe_chunk_size,
+				world_position.y,
+				world_position.z - float(coordinate.y) * safe_chunk_size
+			),
+			"stays": bool(record.get("stays", false))
+		})
+	spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+	return spawns
 
 
 func get_creature_training_level(creature_id: String) -> int:
@@ -519,6 +578,12 @@ func get_chunk_transported_creature_spawns(coordinate: Vector2i, chunk_size: flo
 		})
 	spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("id", "")) < str(b.get("id", "")))
 	return spawns
+
+
+func transfer_tamed_companion(companion: Node3D) -> bool:
+	if not is_instance_valid(_world_streamer) or not _world_streamer.has_method("transfer_tamed_companion"):
+		return false
+	return bool(_world_streamer.call("transfer_tamed_companion", companion))
 
 
 func mark_resource_collected(resource_id: String) -> void:

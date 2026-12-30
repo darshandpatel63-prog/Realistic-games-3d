@@ -18,6 +18,7 @@ var _world_source: Node3D
 var _target: Node3D
 var _chunks: Dictionary = {}
 var _pending: Array[Vector2i] = []
+var _pending_companion_transfers: Dictionary = {}
 var _last_center := Vector2i(999999, 999999)
 var _refresh_timer := 0.0
 
@@ -54,6 +55,7 @@ func _process(delta: float) -> void:
 			var distance := maxi(abs(coordinate.x - _last_center.x), abs(coordinate.y - _last_center.y))
 			var resolution := near_resolution if distance <= 1 else far_resolution
 			_build_chunk(coordinate, resolution)
+	_service_pending_companion_transfers()
 
 func _world_to_chunk(position: Vector3) -> Vector2i:
 	return Vector2i(floori(position.x / chunk_size), floori(position.z / chunk_size))
@@ -83,6 +85,8 @@ func _refresh_streaming(force: bool) -> void:
 			remove_list.append(coordinate)
 	for coordinate in remove_list:
 		var chunk: Node3D = _chunks[coordinate]
+		if _chunk_has_waiting_companion_transfer(chunk):
+			continue
 		chunk.queue_free()
 		_chunks.erase(coordinate)
 
@@ -309,12 +313,25 @@ func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
 			continue
 		if _world_source.has_method("is_creature_origin_suppressed") and bool(_world_source.call("is_creature_origin_suppressed", creature_id)):
 			continue
+		if _world_source.has_method("is_creature_tamed") and bool(_world_source.call("is_creature_tamed", creature_id)):
+			continue
+		if _has_live_tamed_creature(creature_id):
+			continue
 		spawns.append(spawn)
 	if _world_source.has_method("get_chunk_transported_creature_spawns"):
 		var transported_spawns: Array = _world_source.call("get_chunk_transported_creature_spawns", coordinate, chunk_size)
 		for transported_spawn in transported_spawns:
 			if transported_spawn is Dictionary:
-				spawns.append(transported_spawn)
+				var transported_id := str(transported_spawn.get("id", ""))
+				if not _has_live_tamed_creature(transported_id):
+					spawns.append(transported_spawn)
+	if _world_source.has_method("get_chunk_tamed_creature_spawns"):
+		var companion_spawns: Array = _world_source.call("get_chunk_tamed_creature_spawns", coordinate, chunk_size)
+		for companion_spawn in companion_spawns:
+			if companion_spawn is Dictionary:
+				var companion_id := str(companion_spawn.get("id", ""))
+				if not _has_live_tamed_creature(companion_id):
+					spawns.append(companion_spawn)
 	if spawns.is_empty():
 		return
 	var herd_manager := _get_or_create_herd_manager(chunk)
@@ -369,6 +386,75 @@ func spawn_transported_creature(record: Dictionary) -> bool:
 		"local_position": chunk.to_local(release_position)
 	}
 	return is_instance_valid(_spawn_creature_from_record(chunk, spawn, herd_manager))
+
+func _has_live_tamed_creature(creature_id: String) -> bool:
+	if creature_id.is_empty() or not is_inside_tree():
+		return false
+	for candidate in get_tree().get_nodes_in_group("interactable"):
+		if candidate.has_method("get_wildlife_id") and candidate.has_method("is_tamed"):
+			if str(candidate.call("get_wildlife_id")) == creature_id and bool(candidate.call("is_tamed")):
+				return true
+	return false
+
+
+func _chunk_has_waiting_companion_transfer(chunk: Node3D) -> bool:
+	for companion_value in _pending_companion_transfers.values():
+		var companion := companion_value as Node3D
+		if is_instance_valid(companion) and companion.get_parent() == chunk:
+			return true
+	return false
+
+
+func transfer_tamed_companion(companion: Node3D) -> bool:
+	if not is_instance_valid(companion) or not companion.has_method("is_tamed") or not bool(companion.call("is_tamed")):
+		return false
+	var creature_id := str(companion.call("get_wildlife_id"))
+	if creature_id.is_empty():
+		return false
+	var destination_coordinate := _world_to_chunk(companion.global_position)
+	var destination_value = _chunks.get(destination_coordinate)
+	var destination_chunk: Node3D = null
+	if destination_value is Node3D:
+		destination_chunk = destination_value
+	if not is_instance_valid(destination_chunk):
+		if not _pending.has(destination_coordinate):
+			_pending.push_front(destination_coordinate)
+		_pending_companion_transfers[creature_id] = companion
+		if is_instance_valid(_world_source) and _world_source.has_method("update_tamed_creature_position"):
+			_world_source.call("update_tamed_creature_position", creature_id, companion.global_position)
+		return false
+
+	if companion.get_parent() == destination_chunk:
+		_pending_companion_transfers.erase(creature_id)
+		if is_instance_valid(_world_source) and _world_source.has_method("update_tamed_creature_position"):
+			_world_source.call("update_tamed_creature_position", creature_id, companion.global_position)
+		return true
+
+	var saved_global_transform := companion.global_transform
+	var source_chunk := companion.get_parent() as Node3D
+	if is_instance_valid(source_chunk):
+		source_chunk.remove_child(companion)
+	destination_chunk.add_child(companion)
+	companion.global_transform = saved_global_transform
+	companion.call("set_chunk_context", _get_or_create_herd_manager(destination_chunk))
+	if companion.has_method("set_player_target"):
+		companion.call("set_player_target", _target)
+	if is_instance_valid(_world_source) and _world_source.has_method("update_tamed_creature_position"):
+		_world_source.call("update_tamed_creature_position", creature_id, companion.global_position)
+	_pending_companion_transfers.erase(creature_id)
+	return true
+
+
+func _service_pending_companion_transfers() -> void:
+	var pending_ids: Array = _pending_companion_transfers.keys()
+	for creature_id_value in pending_ids:
+		var creature_id := str(creature_id_value)
+		var companion := _pending_companion_transfers.get(creature_id) as Node3D
+		if not is_instance_valid(companion):
+			_pending_companion_transfers.erase(creature_id)
+			continue
+		transfer_tamed_companion(companion)
+
 
 func _create_chunk_predators(chunk: Node3D, coordinate: Vector2i, herd_manager: Node) -> void:
 	if not is_instance_valid(_world_source):

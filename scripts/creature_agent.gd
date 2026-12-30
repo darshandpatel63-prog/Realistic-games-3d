@@ -36,6 +36,7 @@ var _calm_timer := 0.0
 var _is_tamed := false
 var _companion_stays := false
 var _training_level := 0
+var _transfer_retry_timer := 0.0
 var _is_dead := false
 var _bond_marker: MeshInstance3D
 var _clock := 0.0
@@ -102,6 +103,21 @@ func set_player_target(player_target: Node3D) -> void:
 	_player_target = player_target
 
 
+func get_wildlife_id() -> String:
+	return wildlife_id
+
+
+func set_chunk_context(herd_controller: Node) -> void:
+	_herd_controller = herd_controller
+	var chunk := get_parent() as Node3D
+	if is_instance_valid(chunk):
+		_home_position = position
+		_roam_target = position
+	_food_target = null
+	if is_instance_valid(_herd_controller) and _herd_controller.has_method("register_creature"):
+		_herd_controller.call("register_creature", self)
+
+
 func _ready() -> void:
 	add_to_group("interactable")
 	_build_visuals()
@@ -114,12 +130,20 @@ func _ready() -> void:
 		_bond_progress = _bond_required
 		if _world.has_method("get_creature_training_level"):
 			_training_level = clampi(int(_world.call("get_creature_training_level", wildlife_id)), 0, 2)
+		if _world.has_method("get_tamed_creature_record"):
+			var companion_record: Dictionary = _world.call("get_tamed_creature_record", wildlife_id)
+			_companion_stays = bool(companion_record.get("stays", false))
+			_state = Behavior.STAY if _companion_stays else Behavior.FOLLOW
 		_apply_bonded_marker()
 	if is_instance_valid(_herd_controller) and _herd_controller.has_method("register_creature"):
 		_herd_controller.call("register_creature", self)
 
 
 func _exit_tree() -> void:
+	if _is_tamed and is_instance_valid(_world) and _world.has_method("update_tamed_creature_position"):
+		_world.call("update_tamed_creature_position", wildlife_id, global_position)
+		if _world.has_method("set_tamed_creature_command"):
+			_world.call("set_tamed_creature_command", wildlife_id, _companion_stays)
 	if is_instance_valid(_herd_controller) and _herd_controller.has_method("unregister_creature"):
 		_herd_controller.call("unregister_creature", self)
 
@@ -239,6 +263,10 @@ func interact(actor: Node) -> void:
 			_roam_target = position
 		else:
 			_state = Behavior.FOLLOW
+		if is_instance_valid(_world) and _world.has_method("set_tamed_creature_command"):
+			_world.call("set_tamed_creature_command", wildlife_id, _companion_stays)
+		if is_instance_valid(_world) and _world.has_method("update_tamed_creature_position"):
+			_world.call("update_tamed_creature_position", wildlife_id, global_position)
 		if actor.has_method("notify_companion_command"):
 			actor.call("notify_companion_command", _species_name, not _companion_stays)
 		return
@@ -259,7 +287,8 @@ func interact(actor: Node) -> void:
 			"register_tamed_creature",
 			wildlife_id,
 			_species_id,
-			_species_name
+			_species_name,
+			global_position
 		))
 		_is_tamed = registered or bool(_world.call("is_creature_tamed", wildlife_id))
 		if _is_tamed:
@@ -351,6 +380,7 @@ func _process(delta: float) -> void:
 	if _is_dead:
 		return
 	_clock += delta
+	_transfer_retry_timer = maxf(_transfer_retry_timer - delta, 0.0)
 	_update_behavior(delta)
 	_update_animation(delta)
 
@@ -482,12 +512,13 @@ func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3
 		_state = Behavior.FOLLOW
 		_roam_target = position
 		_update_ground_height(delta, chunk)
+		_request_companion_chunk_transfer(chunk)
 		return
 
 	var desired := player_local
 	if distance > 0.01:
 		desired -= to_player.normalized() * get_companion_follow_distance()
-	_roam_target = _clamp_local_position(desired)
+	_roam_target = desired
 	_state = Behavior.FOLLOW
 	var direction := Vector3(_roam_target.x - position.x, 0.0, _roam_target.z - position.z)
 	var remaining := direction.length()
@@ -499,6 +530,25 @@ func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3
 		var facing := atan2(-direction.x, -direction.z)
 		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
 	_update_ground_height(delta, chunk)
+	_request_companion_chunk_transfer(chunk)
+
+
+func _request_companion_chunk_transfer(chunk: Node3D) -> void:
+	if _transfer_retry_timer > 0.0 or not is_instance_valid(_world):
+		return
+	var source_coordinate := Vector2i(
+		floori(chunk.global_position.x / CHUNK_EDGE),
+		floori(chunk.global_position.z / CHUNK_EDGE)
+	)
+	var destination_coordinate := Vector2i(
+		floori(global_position.x / CHUNK_EDGE),
+		floori(global_position.z / CHUNK_EDGE)
+	)
+	if source_coordinate == destination_coordinate:
+		return
+	_transfer_retry_timer = 0.35
+	if _world.has_method("transfer_tamed_companion"):
+		_world.call("transfer_tamed_companion", self)
 
 
 func _try_find_food(chunk: Node3D) -> bool:

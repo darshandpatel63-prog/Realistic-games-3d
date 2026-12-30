@@ -6,6 +6,7 @@ const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
 const CreatureFoodPatchScript = preload("res://scripts/creature_food_patch.gd")
 const CreaturePredatorScript = preload("res://scripts/creature_predator.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
+const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 
 var _checks_passed := 0
 var _failures: Array[String] = []
@@ -390,6 +391,57 @@ func _run() -> void:
 			_check(str(relocated_spawns[0].get("id", "")) == transport_creature_id, "Relocated creature keeps its stable wildlife ID")
 			_check(str(relocated_spawns[0].get("species", "")) == transport_species, "Relocated creature keeps its species")
 		_check(int(world.call("get_transported_creature_count")) == 1, "World session tracks the relocated creature record")
+
+		var companion_id := "smoke_test:mossback"
+		var companion_origin := creature.global_position
+		creature.call("interact", bond_probe)
+		_check(bool(creature.call("is_companion_staying")), "Stay command is active before cross-chunk persistence checks")
+		var stay_record: Dictionary = world.call("get_tamed_creature_record", companion_id)
+		_check(bool(stay_record.get("stays", false)), "World session stores the companion Stay command")
+		creature.call("interact", bond_probe)
+
+		var transfer_streamer = WorldStreamerScript.new()
+		root.add_child(transfer_streamer)
+		transfer_streamer.set("_world_source", world)
+		transfer_streamer.set("_target", player_target)
+		var source_chunk := Node3D.new()
+		source_chunk.name = "TransferSourceChunk"
+		transfer_streamer.add_child(source_chunk)
+		transfer_streamer.set("_chunks", {Vector2i.ZERO: source_chunk})
+		var transfer_position := Vector3(66.0, companion_origin.y, 18.0)
+		var previous_chunk = creature.get_parent()
+		previous_chunk.remove_child(creature)
+		source_chunk.add_child(creature)
+		creature.global_position = transfer_position
+		creature.call("set_chunk_context", transfer_streamer.call("_get_or_create_herd_manager", source_chunk))
+		var immediate_transfer := bool(transfer_streamer.call("transfer_tamed_companion", creature))
+		_check(not immediate_transfer, "Companion transfer waits when its destination chunk has not streamed yet")
+		_check(transfer_streamer.get("_pending_companion_transfers").has(companion_id), "Pending cross-chunk transfer retains the live companion")
+		_check(transfer_streamer.get("_pending").has(Vector2i(1, 0)), "Missing destination chunk is queued for streaming")
+
+		var destination_chunk := Node3D.new()
+		destination_chunk.name = "TransferDestinationChunk"
+		destination_chunk.position = Vector3(64.0, 0.0, 0.0)
+		transfer_streamer.add_child(destination_chunk)
+		transfer_streamer.set("_chunks", {
+			Vector2i.ZERO: source_chunk,
+			Vector2i(1, 0): destination_chunk
+		})
+		transfer_streamer.call("_service_pending_companion_transfers")
+		_check(creature.get_parent() == destination_chunk, "Live companion is reparented into the destination chunk")
+		_check(creature.global_position.distance_to(transfer_position) <= 0.001, "Cross-chunk transfer preserves exact world position")
+		_check(not source_chunk.get_children().has(creature), "Source chunk no longer owns the transferred companion")
+
+		var restored_travel_spawns: Array = world.call("get_chunk_tamed_creature_spawns", Vector2i(1, 0), 64.0)
+		var restored_companion_spawn: Dictionary = {}
+		for travel_spawn in restored_travel_spawns:
+			if str(travel_spawn.get("id", "")) == companion_id:
+				restored_companion_spawn = travel_spawn
+				break
+		_check(not restored_companion_spawn.is_empty(), "Destination chunk spawn list restores the companion's stable ID")
+		if not restored_companion_spawn.is_empty():
+			_check(restored_companion_spawn.get("local_position", Vector3.ZERO).distance_to(Vector3(2.0, transfer_position.y, 18.0)) <= 0.001, "Restored spawn stores destination-local position")
+			_check(not bool(restored_companion_spawn.get("stays", true)), "Follow command remains Follow after chunk travel")
 
 
 	print("CREATURE ECOLOGY SMOKE TEST: %d checks passed, %d failed." % [_checks_passed, _failures.size()])
