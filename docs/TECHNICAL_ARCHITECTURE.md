@@ -238,3 +238,14 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - `PlayerController` validates every ingredient before consuming the batch, saves the selected recipe, restores all preserved inventory keys from local save data, and validates legacy/unknown recipe IDs by falling back to dried berries.
 - The FOOD action prioritises cooked meals first, then preserved plant provisions, then fresh foods and optional cooked fish. This stage adds shelf-stable inventory products; it intentionally does not claim to simulate spoilage or a time-based decay system.
 - `tests/food_preservation_smoke.gd` covers station interaction, all three recipes, ingredient safety, selection/inventory save restoration, and hunger/food priority. Runtime acceptance still requires Godot 4.8.
+
+
+
+## Portable Pantry and smart food storage
+
+- `PlayerController` owns a player-carried `_pantry_inventory` separate from the active resource pouch. It persists under `pantry_inventory` in the existing player save; old saves default to an empty pantry.
+- Pantry capacity is 24 weighted units. Rations, water, fish, flatbread, and prepared meals weigh two units per portion; fresh produce, flour, and dried provisions weigh one. Only whitelisted food/water resources can be stored.
+- `PantryManifestBoard` cycles to an available food/water type, `PantryModeSwitch` toggles Store/Take, and `PortablePantryDock` moves one portion per interaction. Failed stores leave the carried inventory untouched.
+- `get_resource_count` reports carried plus pantry stock for food resources. `consume_resource` consumes the carried pouch first, then pantry stock; this makes stored ingredients and meals available while travelling, not only beside the camp dock.
+- HUD inventory status shows total available stock and current pantry capacity use. The selected item, transfer mode, and stored quantities are restored with player save data.
+- `tests/portable_pantry_smoke.gd` covers item selection, storage and retrieval, weighted capacity enforcement, save/load, legacy compatibility, and FOOD action use from the portable pantry. Godot runtime acceptance remains pending.

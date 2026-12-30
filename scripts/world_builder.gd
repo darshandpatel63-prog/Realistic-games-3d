@@ -12,6 +12,9 @@ const GrainMillScript = preload("res://scripts/grain_mill.gd")
 const KitchenRecipeBoardScript = preload("res://scripts/kitchen_recipe_board.gd")
 const FoodDryingRackScript = preload("res://scripts/food_drying_rack.gd")
 const FoodPreservationBoardScript = preload("res://scripts/food_preservation_board.gd")
+const PortablePantryDockScript = preload("res://scripts/portable_pantry_dock.gd")
+const PantryManifestBoardScript = preload("res://scripts/pantry_manifest_board.gd")
+const PantryModeSwitchScript = preload("res://scripts/pantry_mode_switch.gd")
 
 const SEASON_NAMES := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
 const SEASON_LENGTH_SECONDS := 1800.0
@@ -1587,6 +1590,22 @@ func _create_food_preservation_station() -> void:
 	preservation_board.name = "FrontierFoodPreservationBoard"
 	preservation_board.position = Vector3(8.3, get_height(8.3, -12.8), -12.8)
 	add_child(preservation_board)
+	_create_portable_pantry_station()
+
+
+func _create_portable_pantry_station() -> void:
+	var pantry_dock := PortablePantryDockScript.new()
+	pantry_dock.name = "FrontierPortablePantryDock"
+	pantry_dock.position = Vector3(12.2, get_height(12.2, -13.5), -13.5)
+	add_child(pantry_dock)
+	var manifest_board := PantryManifestBoardScript.new()
+	manifest_board.name = "FrontierPantryManifestBoard"
+	manifest_board.position = Vector3(16.0, get_height(16.0, -13.5), -13.5)
+	add_child(manifest_board)
+	var mode_switch := PantryModeSwitchScript.new()
+	mode_switch.name = "FrontierPantryModeSwitch"
+	mode_switch.position = Vector3(12.2, get_height(12.2, -17.0), -17.0)
+	add_child(mode_switch)
 
 
 func _create_starter_farm() -> void:

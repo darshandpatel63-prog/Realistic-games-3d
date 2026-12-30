@@ -243,3 +243,14 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Prioritise preserved provisions after cooked meals and before fresh ingredients in the shared FOOD action.
 - [x] Add Godot smoke-test source for station interaction, all recipes, inventory/save restoration, missing ingredients, and hunger priority.
 - [ ] Validate drying station placement, visuals, recipe feedback, save/load, and hunger balance in Godot 4.8 on Android.
+
+
+## Phase — Portable Pantry and smart food storage
+- [x] Add a player-carried pantry inventory with a 24-unit weighted capacity, independent from the regular carried pack.
+- [x] Add procedural Pantry Dock, Manifest Board, and Store/Take switch interactables to the starter camp.
+- [x] Allow selection and one-portion transfer of food and water into/out of the portable pantry.
+- [x] Define bounded item weights and reject transfers that would exceed remaining capacity.
+- [x] Make cooking, recipe ingredients, hydration, and FOOD consumption read carried items first and pantry stock second.
+- [x] Persist pantry contents, selected item, and transfer mode; restore older saves with an empty pantry.
+- [x] Add Godot smoke-test source for transfer, capacity, save/load, legacy saves, and remote food use.
+- [ ] Validate station interactions, inventory HUD, capacity balance, and three-slot save/load in Godot 4.8 on Android.

@@ -2,6 +2,34 @@ extends CharacterBody3D
 
 const SurvivalVitalsScript = preload("res://scripts/survival_vitals.gd")
 
+const PANTRY_CAPACITY_UNITS := 24
+const PANTRY_RESOURCE_WEIGHTS := {
+	"food_ration": 2,
+	"clean_water": 2,
+	"wild_food": 1,
+	"raw_fish": 2,
+	"cooked_fish": 2,
+	"farm_food": 1,
+	"wheat_food": 1,
+	"carrot_food": 1,
+	"tomato_food": 1,
+	"orchard_fruit": 1,
+	"wheat_flour": 1,
+	"flatbread": 2,
+	"garden_stew": 2,
+	"fruit_bowl": 2,
+	"roasted_vegetables": 2,
+	"dried_berries": 1,
+	"dried_fruit": 1,
+	"dried_vegetables": 1
+}
+const PANTRY_RESOURCE_ORDER := [
+	"food_ration", "clean_water", "wild_food", "raw_fish", "cooked_fish",
+	"farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit",
+	"wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables",
+	"dried_berries", "dried_fruit", "dried_vegetables"
+]
+
 @export_group("Movement")
 @export var walk_speed: float = 5.8
 @export var sprint_speed: float = 8.6
@@ -43,6 +71,9 @@ var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "whea
 var _selected_crop_seed := "wheat"
 var _selected_plant_recipe := "flatbread"
 var _selected_preservation_recipe := "dried_berries"
+var _pantry_inventory: Dictionary = {}
+var _selected_pantry_resource := "food_ration"
+var _pantry_transfer_mode := "store"
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
@@ -97,6 +128,9 @@ func get_persistent_state() -> Dictionary:
 		"selected_crop_seed": _selected_crop_seed,
 		"selected_plant_recipe": _selected_plant_recipe,
 		"selected_preservation_recipe": _selected_preservation_recipe,
+		"pantry_inventory": _pantry_inventory.duplicate(true),
+		"selected_pantry_resource": _selected_pantry_resource,
+		"pantry_transfer_mode": _pantry_transfer_mode,
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
 	}
@@ -156,6 +190,22 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_selected_preservation_recipe = str(state.get("selected_preservation_recipe", "dried_berries"))
 	if _selected_preservation_recipe not in ["dried_berries", "dried_fruit", "dried_vegetables"]:
 		_selected_preservation_recipe = "dried_berries"
+	_pantry_inventory.clear()
+	var pantry_value = state.get("pantry_inventory", {})
+	if pantry_value is Dictionary:
+		for pantry_resource in PANTRY_RESOURCE_ORDER:
+			var pantry_amount := clampi(int(pantry_value.get(pantry_resource, 0)), 0, 1000000)
+			var pantry_weight := int(PANTRY_RESOURCE_WEIGHTS[pantry_resource])
+			var remaining_capacity := PANTRY_CAPACITY_UNITS - get_pantry_used_units()
+			var accepted_amount := mini(pantry_amount, maxi(floori(float(remaining_capacity) / float(pantry_weight)), 0))
+			if accepted_amount > 0:
+				_pantry_inventory[pantry_resource] = accepted_amount
+	_selected_pantry_resource = str(state.get("selected_pantry_resource", "food_ration"))
+	if not PANTRY_RESOURCE_WEIGHTS.has(_selected_pantry_resource):
+		_selected_pantry_resource = "food_ration"
+	_pantry_transfer_mode = str(state.get("pantry_transfer_mode", "store"))
+	if _pantry_transfer_mode not in ["store", "take"]:
+		_pantry_transfer_mode = "store"
 
 	var survival_value = state.get("survival_vitals", {})
 	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
@@ -170,8 +220,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 			restored_carried["origin_position"] = _position_from_save_array(origin_value)
 			_carried_creature_record = restored_carried
 
-	if is_instance_valid(_hud):
-		_hud.call("set_inventory_status", _format_resource_inventory())
+	_refresh_inventory_status()
 		if has_carried_creature():
 			_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(_carried_creature_record.get("display_name", "CREATURE")).to_upper())
 	_update_capsule_action_label()
@@ -199,7 +248,7 @@ func notify_resource_collected(resource_kind: String, display_name: String, quan
 			"COLLECTED  %s  +%d   /   TOTAL %d" % [
 				display_name.to_upper(),
 				safe_quantity,
-				int(_resource_inventory[resource_kind])
+				get_resource_count(resource_kind)
 			]
 		)
 
@@ -232,16 +281,24 @@ func notify_creature_observed(creature_name: String, newly_discovered: bool, tot
 
 func consume_resource(resource_kind: String, quantity: int = 1) -> bool:
 	var safe_quantity := maxi(quantity, 1)
-	var available := get_resource_count(resource_kind)
-	if available < safe_quantity:
+	if get_resource_count(resource_kind) < safe_quantity:
 		return false
-	var remaining := available - safe_quantity
-	if remaining > 0:
-		_resource_inventory[resource_kind] = remaining
+	# Consume the carried stack first; use the portable pantry only for the remainder.
+	var carried_amount := int(_resource_inventory.get(resource_kind, 0))
+	var from_carried := mini(carried_amount, safe_quantity)
+	var remaining_carried := carried_amount - from_carried
+	if remaining_carried > 0:
+		_resource_inventory[resource_kind] = remaining_carried
 	else:
 		_resource_inventory.erase(resource_kind)
-	if is_instance_valid(_hud):
-		_hud.call("set_inventory_status", _format_resource_inventory())
+	var from_pantry := safe_quantity - from_carried
+	if from_pantry > 0:
+		var pantry_amount := int(_pantry_inventory.get(resource_kind, 0)) - from_pantry
+		if pantry_amount > 0:
+			_pantry_inventory[resource_kind] = pantry_amount
+		else:
+			_pantry_inventory.erase(resource_kind)
+	_refresh_inventory_status()
 	return true
 
 
@@ -843,7 +900,7 @@ func notify_farm_message(message: String) -> void:
 
 
 func cook_fish() -> bool:
-	if int(_resource_inventory.get("raw_fish", 0)) < 1:
+	if get_resource_count("raw_fish") < 1:
 		if is_instance_valid(_hud):
 			_hud.call("show_message", "NO RAW FISH  /  FISH AT A SHORE")
 		return false
@@ -856,7 +913,7 @@ func cook_fish() -> bool:
 
 
 func drink_water() -> void:
-	if int(_resource_inventory.get("clean_water", 0)) < 1:
+	if get_resource_count("clean_water") < 1:
 		if is_instance_valid(_hud):
 			_hud.call("show_message", "NO CLEAN WATER  /  FIND A SAFE WATER SOURCE")
 		return
@@ -922,7 +979,109 @@ func get_thermal_clothing_insulation() -> float:
 
 
 func get_resource_count(resource_kind: String) -> int:
-	return int(_resource_inventory.get(resource_kind, 0))
+	var carried_amount := int(_resource_inventory.get(resource_kind, 0))
+	if PANTRY_RESOURCE_WEIGHTS.has(resource_kind):
+		return carried_amount + int(_pantry_inventory.get(resource_kind, 0))
+	return carried_amount
+
+
+func get_pantry_resource_count(resource_kind: String) -> int:
+	return int(_pantry_inventory.get(resource_kind, 0))
+
+
+func get_pantry_capacity_units() -> int:
+	return PANTRY_CAPACITY_UNITS
+
+
+func get_pantry_used_units() -> int:
+	var used := 0
+	for resource_kind in _pantry_inventory:
+		used += int(_pantry_inventory[resource_kind]) * int(PANTRY_RESOURCE_WEIGHTS.get(resource_kind, 0))
+	return used
+
+
+func get_pantry_available_units() -> int:
+	return maxi(PANTRY_CAPACITY_UNITS - get_pantry_used_units(), 0)
+
+
+func get_selected_pantry_resource() -> String:
+	return _selected_pantry_resource
+
+
+func get_pantry_transfer_mode() -> String:
+	return _pantry_transfer_mode
+
+
+func get_pantry_status() -> String:
+	return "FIELD PANTRY  %d/%d UNITS" % [get_pantry_used_units(), PANTRY_CAPACITY_UNITS]
+
+
+func cycle_pantry_resource() -> void:
+	var current_index := maxi(PANTRY_RESOURCE_ORDER.find(_selected_pantry_resource), 0)
+	for offset in range(1, PANTRY_RESOURCE_ORDER.size() + 1):
+		var candidate := str(PANTRY_RESOURCE_ORDER[(current_index + offset) % PANTRY_RESOURCE_ORDER.size()])
+		if get_resource_count(candidate) > 0:
+			_selected_pantry_resource = candidate
+			_notify_pantry_message("SELECTED %s  /  CARRIED %d  /  STORED %d" % [candidate.replace("_", " ").to_upper(), int(_resource_inventory.get(candidate, 0)), get_pantry_resource_count(candidate)])
+			return
+	_notify_pantry_message("NO FOOD OR WATER AVAILABLE TO SELECT")
+
+
+func toggle_pantry_transfer_mode() -> void:
+	_pantry_transfer_mode = "take" if _pantry_transfer_mode == "store" else "store"
+	_notify_pantry_message("MODE  /  %s  /  %s" % [_pantry_transfer_mode.to_upper(), _selected_pantry_resource.replace("_", " ").to_upper()])
+
+
+func transfer_selected_pantry_food() -> bool:
+	if _pantry_transfer_mode == "take":
+		return take_selected_food_from_pantry()
+	return store_selected_food_in_pantry()
+
+
+func store_selected_food_in_pantry() -> bool:
+	if not PANTRY_RESOURCE_WEIGHTS.has(_selected_pantry_resource):
+		return false
+	var carried_amount := int(_resource_inventory.get(_selected_pantry_resource, 0))
+	if carried_amount <= 0:
+		_notify_pantry_message("NOTHING TO STORE  /  %s" % _selected_pantry_resource.replace("_", " ").to_upper())
+		return false
+	var item_weight := int(PANTRY_RESOURCE_WEIGHTS[_selected_pantry_resource])
+	if get_pantry_available_units() < item_weight:
+		_notify_pantry_message("PANTRY FULL  /  %d UNITS FREE, %d REQUIRED" % [get_pantry_available_units(), item_weight])
+		return false
+	if carried_amount > 1:
+		_resource_inventory[_selected_pantry_resource] = carried_amount - 1
+	else:
+		_resource_inventory.erase(_selected_pantry_resource)
+	_pantry_inventory[_selected_pantry_resource] = get_pantry_resource_count(_selected_pantry_resource) + 1
+	_refresh_inventory_status()
+	_notify_pantry_message("STORED 1 %s  /  %s" % [_selected_pantry_resource.replace("_", " ").to_upper(), get_pantry_status()])
+	return true
+
+
+func take_selected_food_from_pantry() -> bool:
+	var stored_amount := get_pantry_resource_count(_selected_pantry_resource)
+	if stored_amount <= 0:
+		_notify_pantry_message("NOT STORED  /  %s" % _selected_pantry_resource.replace("_", " ").to_upper())
+		return false
+	if stored_amount > 1:
+		_pantry_inventory[_selected_pantry_resource] = stored_amount - 1
+	else:
+		_pantry_inventory.erase(_selected_pantry_resource)
+	_resource_inventory[_selected_pantry_resource] = int(_resource_inventory.get(_selected_pantry_resource, 0)) + 1
+	_refresh_inventory_status()
+	_notify_pantry_message("WITHDREW 1 %s  /  %s" % [_selected_pantry_resource.replace("_", " ").to_upper(), get_pantry_status()])
+	return true
+
+
+func _notify_pantry_message(message: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "PANTRY  /  " + message)
+
+
+func _refresh_inventory_status() -> void:
+	if is_instance_valid(_hud) and _hud.has_method("set_inventory_status"):
+		_hud.call("set_inventory_status", _format_resource_inventory())
 
 
 func _format_resource_inventory() -> String:
@@ -960,9 +1119,8 @@ func _format_resource_inventory() -> String:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
-	if entries.is_empty():
-		return "PACK  /  EMPTY"
-	return "PACK  /  " + "   |   ".join(entries)
+	var pack_summary := "PACK  /  EMPTY" if entries.is_empty() else "PACK  /  " + "   |   ".join(entries)
+	return pack_summary + "   |   " + get_pantry_status()
 
 func set_mobile_movement(value: Vector2) -> void:
 	_mobile_move_vector = value.limit_length(1.0)
