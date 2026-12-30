@@ -35,6 +35,7 @@ var _coyote_timer := 0.0
 var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
+var _resource_inventory: Dictionary = {}
 
 func _ready() -> void:
 	floor_snap_length = 0.42
@@ -49,6 +50,43 @@ func _ready() -> void:
 
 func set_hud(hud: Node) -> void:
 	_hud = hud
+	if is_instance_valid(_hud) and _hud.has_method("set_inventory_status"):
+		_hud.call("set_inventory_status", _format_resource_inventory())
+
+
+func notify_resource_collected(resource_kind: String, display_name: String, quantity: int) -> void:
+	var safe_quantity := maxi(quantity, 1)
+	_resource_inventory[resource_kind] = int(_resource_inventory.get(resource_kind, 0)) + safe_quantity
+	if is_instance_valid(_hud):
+		_hud.call("set_inventory_status", _format_resource_inventory())
+		_hud.call(
+			"show_message",
+			"COLLECTED  %s  +%d   /   TOTAL %d" % [
+				display_name.to_upper(),
+				safe_quantity,
+				int(_resource_inventory[resource_kind])
+			]
+		)
+
+
+func get_resource_count(resource_kind: String) -> int:
+	return int(_resource_inventory.get(resource_kind, 0))
+
+
+func _format_resource_inventory() -> String:
+	var entries: Array[String] = []
+	var labels := {
+		"iron_ore": "IRON",
+		"quartz": "QUARTZ",
+		"lumen_crystal": "LUMEN"
+	}
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal"]:
+		var count := get_resource_count(resource_kind)
+		if count > 0:
+			entries.append("%s %d" % [str(labels[resource_kind]), count])
+	if entries.is_empty():
+		return "PACK  /  EMPTY"
+	return "PACK  /  " + "   |   ".join(entries)
 
 func set_mobile_movement(value: Vector2) -> void:
 	_mobile_move_vector = value.limit_length(1.0)
