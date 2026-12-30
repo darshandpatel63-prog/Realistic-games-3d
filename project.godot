@@ -1,0 +1,62 @@
+; RIFTBOUND: Infinite Worlds
+; Code-generated 3D prototype — Android + desktop PC.
+
+config_version=5
+
+[application]
+
+config/name="RIFTBOUND: Infinite Worlds"
+run/main_scene="res://scenes/main.tscn"
+config/description="A code-first procedural 3D open-world universe."
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/size/resizable=true
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+
+[physics]
+
+3d/default_gravity=9.8
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+environment/defaults/default_clear_color=Color(0.42, 0.62, 0.78, 1)
+anti_aliasing/quality/msaa_3d=2
+
+[input]
+
+move_forward={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 87)]
+}
+move_back={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 83)]
+}
+move_left={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 65)]
+}
+move_right={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 68)]
+}
+jump={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 32)]
+}
+interact={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 69)]
+}
+sprint={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, "physical_keycode": 4194325)]
+}
