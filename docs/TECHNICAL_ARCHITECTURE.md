@@ -72,6 +72,16 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - `WorldBuilder` deterministically chooses zero, one, or occasionally two songbirds per chunk using the world seed, regional moisture, temperature, elevation, and protected clearings. `WorldStreamer` attaches each bird to its owning chunk; unloading the chunk removes the bird actor.
 - `WildlifeBird` uses a low-poly code-generated body and animated wings, flies in a small orbit around its generated habitat point, and requests occasional spatial chirps through the environment controller. The first wildlife slice is ambient songbirds only: no capture, damage, flock AI, or predator/prey simulation yet.
 
+
+## Creature ecology first slice
+- `WorldBuilder` creates deterministic Mossback spawn candidates per 64m chunk using the world seed and local moisture, temperature, height, slope, and protected-area filters. Creature IDs and placement remain stable when chunks unload and reload.
+- `WorldStreamer` owns each creature under its terrain chunk, so the creature is freed with that chunk. A late-bound player target is assigned to creatures already present in the initial chunk after the player is created.
+- `CreatureAgent` assembles a low-poly quadruped from primitive meshes in code. The current rig animates its head, tail, and four legs procedurally; it uses no imported model, skeleton asset, or external animation.
+- The first behavior loop has graze/idle, bounded habitat roaming, and a close-player flee response. Roaming candidates are rechecked against terrain height, slope, and the species' temperature range. This slice uses lightweight direct steering rather than NavigationServer pathfinding or physical creature collision.
+- Players can observe a Mossback through the existing interaction system. The world session records the species once and the HUD shows a small Field Notes count/name line. Discovery is currently session-only and is not saved to disk.
+- This is a foundation, not the complete ecology feature: no capture/taming, bonding, training, herd/social simulation, feeding, hunting, predator/prey loop, or persistent creature ownership is implemented yet.
+
+
 ## Rendering and performance
 
 - Prefer instanced geometry over one Node3D per plant or stone.
