@@ -1,5 +1,7 @@
 extends Node3D
 
+const ResourceNodeScript = preload("res://scripts/resource_node.gd")
+
 @export var chunk_size: float = 64.0
 @export_range(1, 4, 1) var active_radius: int = 2
 @export_range(1, 5, 1) var unload_padding: int = 1
@@ -135,8 +137,35 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 	collision.shape = shape
 	body.add_child(collision)
 	chunk.add_child(body)
+	_create_chunk_resources(chunk, coordinate)
 	add_child(chunk)
 	_chunks[coordinate] = chunk
+
+
+func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
+	if not is_instance_valid(_world_source):
+		return
+	if not _world_source.has_method("get_chunk_resource_spawns"):
+		return
+
+	var spawns: Array = _world_source.call("get_chunk_resource_spawns", coordinate)
+	for spawn in spawns:
+		if not spawn is Dictionary:
+			continue
+		var resource_id := str(spawn.get("id", ""))
+		if resource_id.is_empty():
+			continue
+		var resource_node = ResourceNodeScript.new()
+		resource_node.call(
+			"configure",
+			resource_id,
+			str(spawn.get("kind", "iron_ore")),
+			str(spawn.get("label", "Iron Ore")),
+			int(spawn.get("amount", 1)),
+			_world_source
+		)
+		resource_node.position = spawn.get("local_position", Vector3.ZERO)
+		chunk.add_child(resource_node)
 
 func get_loaded_chunk_count() -> int:
 	return _chunks.size()
