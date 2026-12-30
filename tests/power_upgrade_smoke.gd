@@ -5,6 +5,13 @@ const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 const SolarGeneratorScript = preload("res://scripts/solar_generator.gd")
 const PowerBatteryScript = preload("res://scripts/power_battery.gd")
 
+class FakeEnvironment extends Node:
+	var solar_factor := 0.0
+
+	func get_solar_generation_factor() -> float:
+		return solar_factor
+
+
 var _checks_passed := 0
 var _failures: Array[String] = []
 
@@ -54,6 +61,12 @@ func _run() -> void:
 	_check(int(world.call("get_power_battery_tier")) == 2, "Battery tier advances to two")
 	_check(int(world.call("get_power_battery_capacity")) == 300, "Tier-two battery capacity is 300 units")
 	_check(is_equal_approx(float(world.call("get_power_battery_energy")), start_energy), "Battery upgrade preserves current charge")
+	var bright_sky := FakeEnvironment.new()
+	bright_sky.solar_factor = 1.0
+	root.add_child(bright_sky)
+	world.call("set_environment_source", bright_sky)
+	world.call("_update_base_power", 10.0)
+	_check(is_equal_approx(float(world.call("get_power_battery_energy")), start_energy + 9.2), "Tier-two solar rate increases actual daylight charging")
 
 	actor.call("load_persistent_state", {"resource_inventory": {"iron_ore": 1}})
 	var before_failed_upgrade: Dictionary = actor.call("get_persistent_state").get("resource_inventory", {}).duplicate(true)
@@ -73,9 +86,10 @@ func _run() -> void:
 	var mixed_actor = PlayerControllerScript.new()
 	root.add_child(mixed_actor)
 	mixed_actor.set_world_source(stored_world)
-	mixed_actor.call("load_persistent_state", {"resource_inventory": {}})
-	_check(bool(stored_world.call("upgrade_solar_generator", mixed_actor)), "Solar upgrade can use Base Storage materials")
-	_check(int(stored_world.call("get_base_storage_count", "iron_ore")) == 0, "Upgrade removes Iron Ore from Base Storage")
+	mixed_actor.call("load_persistent_state", {"resource_inventory": {"iron_ore": 3}})
+	_check(bool(stored_world.call("upgrade_solar_generator", mixed_actor)), "Solar upgrade can combine carried and Base Storage materials")
+	_check(int(mixed_actor.call("get_carried_resource_count", "iron_ore")) == 0, "Upgrade consumes carried material before drawing from Base Storage")
+	_check(int(stored_world.call("get_base_storage_count", "iron_ore")) == 5, "Upgrade withdraws only the remaining Iron Ore from Base Storage")
 	_check(int(stored_world.call("get_base_storage_count", "quartz")) == 0, "Upgrade removes Quartz from Base Storage")
 	_check(int(stored_world.call("get_base_storage_count", "precision_component")) == 0, "Upgrade removes Precision Component from Base Storage")
 
