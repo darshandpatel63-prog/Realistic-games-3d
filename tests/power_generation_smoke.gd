@@ -5,6 +5,8 @@ const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 const SolarGeneratorScript = preload("res://scripts/solar_generator.gd")
 const PowerBatteryScript = preload("res://scripts/power_battery.gd")
 const PowerDistributionBoardScript = preload("res://scripts/power_distribution_board.gd")
+const PowerPrioritySelectorScript = preload("res://scripts/power_priority_selector.gd")
+const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
 
 class FakeEnvironment extends Node:
 	var solar_factor := 0.0
@@ -29,6 +31,8 @@ func _run() -> void:
 	var solar: Node
 	var battery: Node
 	var board: Node
+	var priority_selector: Node
+	var fabricator: Node
 	for candidate in get_nodes_in_group("interactable"):
 		if candidate is SolarGeneratorScript:
 			solar = candidate
@@ -36,9 +40,15 @@ func _run() -> void:
 			battery = candidate
 		elif candidate is PowerDistributionBoardScript:
 			board = candidate
+		elif candidate is PowerPrioritySelectorScript:
+			priority_selector = candidate
+		elif candidate is PowerFabricatorScript:
+			fabricator = candidate
 	_check(is_instance_valid(solar), "World creates an interactable solar array")
 	_check(is_instance_valid(battery), "World creates an interactable battery")
 	_check(is_instance_valid(board), "World creates an interactable distribution board")
+	_check(is_instance_valid(priority_selector), "World creates an interactable power-priority selector")
+	_check(is_instance_valid(fabricator), "World creates an interactable powered fabricator")
 	var environment := FakeEnvironment.new()
 	root.add_child(environment)
 	world.call("set_environment_source", environment)
@@ -47,6 +57,7 @@ func _run() -> void:
 	_check(is_equal_approx(initial_energy, 18.0), "New and legacy expeditions receive a starter battery buffer")
 	_check(int(world.call("get_power_battery_capacity")) == 180, "Base battery capacity is 180 power units")
 	_check(bool(world.call("is_power_network_enabled")), "New base begins with power distribution enabled")
+	_check(str(world.call("get_power_priority_mode")) == "balanced", "New base defaults to balanced power priority")
 	environment.solar_factor = 1.0
 	world.call("_update_base_power", 20.0)
 	var charged_energy := float(world.call("get_power_battery_energy"))
@@ -104,6 +115,48 @@ func _run() -> void:
 	disabled_world.call("_configure_noise")
 	disabled_world.call("load_persistent_state", {"base_power_network_enabled": false, "base_power_battery_energy": 24.0})
 	_check(not bool(disabled_world.call("is_power_network_enabled")), "Disabled distribution state restores correctly")
+
+	var priority_world = WorldBuilderScript.new()
+	root.add_child(priority_world)
+	priority_world.call("_configure_noise")
+	priority_world.call("load_persistent_state", {"base_power_battery_energy": 30.0})
+	var priority_player = PlayerControllerScript.new()
+	root.add_child(priority_player)
+	priority_player.set_world_source(priority_world)
+	priority_player.call("load_persistent_state", {"resource_inventory": {"iron_ore": 4, "quartz": 4, "wheat_food": 2}})
+	priority_world.call("set_power_priority_mode", "grain_mill")
+	var reserved_energy := float(priority_world.call("get_power_battery_energy"))
+	_check(not bool(priority_player.call("fabricate_precision_component")), "Mill priority reserves battery charge from the fabricator")
+	_check(is_equal_approx(float(priority_world.call("get_power_battery_energy")), reserved_energy), "Priority-blocked fabrication does not consume battery energy")
+	_check(int(priority_player.call("get_carried_resource_count", "iron_ore")) == 4, "Priority-blocked fabrication leaves Iron Ore untouched")
+	_check(int(priority_player.call("get_carried_resource_count", "quartz")) == 4, "Priority-blocked fabrication leaves Quartz untouched")
+	if is_instance_valid(priority_selector):
+		priority_selector.call("interact", priority_player)
+	_check(str(priority_world.call("get_power_priority_mode")) == "field_fabricator", "Priority selector cycles from Mill to Fabricator")
+	if is_instance_valid(fabricator):
+		fabricator.call("interact", priority_player)
+	_check(int(priority_player.call("get_carried_resource_count", "precision_component")) == 1, "Fabricator creates one Precision Component")
+	_check(int(priority_player.call("get_carried_resource_count", "iron_ore")) == 2, "Fabricator consumes two Iron Ore")
+	_check(int(priority_player.call("get_carried_resource_count", "quartz")) == 2, "Fabricator consumes two Quartz")
+	_check(not bool(priority_player.call("mill_wheat_flour")), "Mill yields the protected reserve to Fabricator priority")
+	_check(int(priority_player.call("get_carried_resource_count", "wheat_food")) == 2, "Priority-blocked milling leaves Wheat untouched")
+	var priority_save: Dictionary = priority_world.call("get_persistent_state")
+	_check(str(priority_save.get("base_power_priority_mode", "")) == "field_fabricator", "Power priority is included in the world save")
+	var priority_restore = WorldBuilderScript.new()
+	root.add_child(priority_restore)
+	priority_restore.call("_configure_noise")
+	priority_restore.call("load_persistent_state", priority_save)
+	_check(str(priority_restore.call("get_power_priority_mode")) == "field_fabricator", "Power priority survives world save/load")
+	_check(not bool(priority_restore.call("set_power_priority_mode", "unknown_load")), "Unknown power priority modes are rejected")
+	var precision_save: Dictionary = priority_player.call("get_persistent_state")
+	var restored_parts = PlayerControllerScript.new()
+	root.add_child(restored_parts)
+	restored_parts.call("load_persistent_state", precision_save)
+	_check(int(restored_parts.call("get_carried_resource_count", "precision_component")) == 1, "Precision Components survive player save/load")
+	_check(bool(priority_world.call("transfer_base_storage_resource", priority_player, "precision_component", "store")), "Base Storage accepts a fabricated Precision Component")
+	_check(int(priority_world.call("get_base_storage_count", "precision_component")) == 1, "Base Storage retains Precision Components")
+	priority_restore.call("load_persistent_state", {"world_seed": 123, "base_power_priority_mode": "unknown_mode"})
+	_check(str(priority_restore.call("get_power_priority_mode")) == "balanced", "Unknown saved power priorities fall back to Balanced")
 	print("POWER GENERATION SMOKE TEST SOURCE: %d checks, %d failures." % [_checks_passed, _failures.size()])
 	for failure in _failures:
 		push_error(failure)

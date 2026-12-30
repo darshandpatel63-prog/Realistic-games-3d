@@ -22,6 +22,7 @@ const ARMOR_SLOT_PROTECTION := {
 }
 const BUILD_PIECE_ORDER := ["foundation", "wall", "roof", "pillar"]
 const MILLING_POWER_COST := 6.0
+const FABRICATOR_POWER_COST := 10.0
 const BUILD_PIECE_LABELS := {
 	"foundation": "FOUNDATION",
 	"wall": "WALL",
@@ -29,7 +30,7 @@ const BUILD_PIECE_LABELS := {
 	"pillar": "PILLAR"
 }
 const BASE_STORAGE_RESOURCE_ORDER := [
-	"iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food",
+	"iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food",
 	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
 	"carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food",
 	"tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour",
@@ -223,7 +224,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -1070,7 +1071,7 @@ func mill_wheat_flour() -> bool:
 	if not is_instance_valid(_world_source) or not _world_source.has_method("consume_base_power"):
 		notify_power_message("GRAIN MILL NEEDS A CONNECTED BASE POWER GRID")
 		return false
-	if not bool(_world_source.call("consume_base_power", MILLING_POWER_COST, self)):
+	if not bool(_world_source.call("consume_base_power", MILLING_POWER_COST, self, "grain_mill")):
 		return false
 	if not consume_resource("wheat_food", 2):
 		return false
@@ -1442,6 +1443,29 @@ func notify_power_message(message: String) -> void:
 		_hud.call("show_message", message)
 
 
+func cycle_power_priority_mode() -> void:
+	if is_instance_valid(_world_source) and _world_source.has_method("cycle_power_priority_mode"):
+		_world_source.call("cycle_power_priority_mode", self)
+
+
+func fabricate_precision_component() -> bool:
+	var iron_amount := get_carried_resource_count("iron_ore")
+	var quartz_amount := get_carried_resource_count("quartz")
+	if iron_amount < 2 or quartz_amount < 2:
+		notify_power_message("FABRICATOR NEEDS  /  IRON %d/2  |  QUARTZ %d/2" % [iron_amount, quartz_amount])
+		return false
+	if not is_instance_valid(_world_source) or not _world_source.has_method("consume_base_power"):
+		notify_power_message("FABRICATOR NEEDS A CONNECTED POWER GRID")
+		return false
+	if not bool(_world_source.call("consume_base_power", FABRICATOR_POWER_COST, self, "field_fabricator")):
+		return false
+	if not consume_resource("iron_ore", 2) or not consume_resource("quartz", 2):
+		return false
+	notify_resource_collected("precision_component", "Precision Component", 1)
+	notify_power_message("FABRICATION COMPLETE  /  PRECISION COMPONENT READY")
+	return true
+
+
 func _notify_base_storage_message(message: String) -> void:
 	if is_instance_valid(_hud):
 		_hud.call("show_message", "BASE STORAGE  /  " + message)
@@ -1559,6 +1583,7 @@ func _format_resource_inventory() -> String:
 		"iron_ore": "IRON",
 		"quartz": "QUARTZ",
 		"lumen_crystal": "LUMEN",
+		"precision_component": "PRECISION PARTS",
 		"food_ration": "RATIONS",
 		"wild_food": "BERRIES",
 		"raw_fish": "RAW FISH",
@@ -1584,7 +1609,7 @@ func _format_resource_inventory() -> String:
 		"dried_fruit": "DRIED FRUIT",
 		"dried_vegetables": "DRIED VEG"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "dried_berries", "dried_fruit", "dried_vegetables"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

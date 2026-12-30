@@ -302,3 +302,21 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add source smoke coverage for transfers, weight capacity, save/load, legacy defaults, and utility upgrades.
 - [ ] Run the new and existing storage/irrigation smoke tests in Godot 4.8 and validate starter-base station spacing on Android.
 - [ ] Add power generation/distribution, storage upgrades, automated production chains, and utility links to player-built structures.
+
+
+## Phase 07 add-on — Power load management and fabrication
+
+### Implemented in source; runtime acceptance pending
+- [x] Add explicit Grain Mill and Field Fabricator power-load IDs.
+- [x] Add Balanced, Mill Priority, and Fabricator Priority profiles, with a 24-unit reserve for the selected load.
+- [x] Add an interactable selector independent from the global Power Distribution ON/OFF board.
+- [x] Add a generated Field Fabricator that crafts one Precision Component from two Iron Ore, two Quartz, and ten stored power units.
+- [x] Add Precision Component to player inventory saving and weighted Base Storage resources.
+- [x] Persist and validate the selected power-priority profile with safe legacy fallback.
+- [x] Extend power smoke source for reserve protection, successful powered fabrication, ingredient safety, and load-profile save/load.
+- [ ] Run updated power, storage, and crafting smoke tests in Godot 4.8 and inspect interactions/HUD on Android.
+
+### Planned next
+- [ ] Add a production queue with input/output capacity checks and player-controlled start/stop.
+- [ ] Add more station loads and priority weights only as new production recipes become playable.
+- [ ] Add generator and battery upgrade tiers with explicit material costs.

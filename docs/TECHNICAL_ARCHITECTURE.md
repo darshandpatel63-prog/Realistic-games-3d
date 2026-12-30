@@ -283,6 +283,12 @@ The world save owns placed structure records; the player save owns the selected 
 - The first consumer is the Grain Mill. A batch requires two Wheat and six stored power units. Power and ingredients are validated before the batch is completed; grid-off or low-energy attempts do not remove Wheat.
 - The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. More consumers, automation queues, and generator/battery upgrades remain planned follow-up work.
 
+## Power load management and precision fabrication
+
+- The base power manager recognises `grain_mill` and `field_fabricator` as explicit consumer IDs. Balanced mode allows either load to consume available charge. Mill Priority or Fabricator Priority protects a 24-unit reserve from the non-priority consumer; the priority consumer can still use the protected portion. The Power Priority Selector cycles the three profiles independently from the global grid ON/OFF board.
+- The Field Fabricator converts two carried Iron Ore and two carried Quartz into one saved `precision_component`, using ten stored power units. It validates both inputs before requesting power, and the new resource is accepted by the player inventory and weighted Base Storage Chest. Unknown load IDs and priority modes are rejected.
+- Grid state, battery energy, and selected priority profile persist in the world save; unknown/legacy priority values safely restore as Balanced. Precision Components persist in the player inventory and can be stored in the Base Storage Chest.
+
 ## Base storage and water utilities
 
 The world save owns `base_storage_inventory`, a weighted 120-unit store separate from the player's carried resource dictionary and the portable food pantry. The Resource Manifest and Store/Take switch update player selection state, while the Base Storage Chest delegates one-item transfers to `WorldBuilder.transfer_base_storage_resource()`. Deposits require a matching carried stack and enough capacity before the stack is removed; withdrawals add the item to the player before decrementing the world store. Only resource IDs from the explicit storage allowlist are accepted. Restore clamps every item to the remaining weighted capacity.

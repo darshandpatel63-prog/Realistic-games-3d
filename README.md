@@ -19,7 +19,7 @@ The first vertical slice is a small frontier region containing:
 - Code-generated pine/broadleaf forests and rocks generated per streamed chunk with deterministic biome/climate variation and MultiMesh batching.
 - Seeded iron ore, quartz, and rare lumen crystal nodes generated inside streamed terrain chunks, collectible with the existing interact action.
 - A resource pouch with live HUD totals; collected node IDs and inventory persist across app restarts in the local save.
-- A base solar array charges a 180-unit battery according to the existing day/night and weather systems. A distribution board can switch the grid, the HUD reports charge/generation, and the Grain Mill consumes six stored power units per batch; failed or unpowered milling leaves Wheat untouched. The 18-unit starter battery buffer and grid state persist in the local world save.
+- A base solar array charges a 180-unit battery according to the existing day/night and weather systems. A distribution board can switch the grid, while a separate selector chooses Balanced, Mill Priority, or Fabricator Priority. Priority mode protects a 24-unit reserve for the selected station from other loads. The powered Grain Mill consumes six stored power units per batch; a Field Fabricator consumes ten power plus two Iron Ore and two Quartz to make a Precision Component. Failed or unpowered work leaves ingredients untouched. Battery charge, grid state, and load priority persist in the local world save.
 - A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
 - Procedural moving clouds plus scheduled clear, overcast, rain, and storm weather.
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
@@ -64,6 +64,8 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Upgrade rainwater capacity | At Water Utility Station |
 | Inspect solar generation and battery | At Solar Array / Battery |
 | Switch base power distribution | At Power Distribution Board |
+| Cycle power-load priority | At Power Priority Selector |
+| Craft Precision Components | At Field Fabricator |
 | Eat available food (cooked plant meals first) | F |
 | Drink clean water | G |
 | Save game | F5 |

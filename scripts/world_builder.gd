@@ -26,10 +26,12 @@ const WaterUtilityStationScript = preload("res://scripts/water_utility_station.g
 const SolarGeneratorScript = preload("res://scripts/solar_generator.gd")
 const PowerBatteryScript = preload("res://scripts/power_battery.gd")
 const PowerDistributionBoardScript = preload("res://scripts/power_distribution_board.gd")
+const PowerPrioritySelectorScript = preload("res://scripts/power_priority_selector.gd")
+const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
 const BASE_STORAGE_RESOURCE_ORDER := [
-	"iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food",
+	"iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food",
 	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
 	"carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food",
 	"tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour",
@@ -43,7 +45,8 @@ const BASE_STORAGE_RESOURCE_WEIGHTS := {
 	"farm_food": 1, "wheat_food": 1, "carrot_food": 1, "tomato_food": 1,
 	"orchard_fruit": 1, "plant_scraps": 1, "compost": 1, "wheat_flour": 1,
 	"flatbread": 2, "garden_stew": 2, "fruit_bowl": 1, "roasted_vegetables": 1,
-	"dried_berries": 1, "dried_fruit": 1, "dried_vegetables": 1
+	"dried_berries": 1, "dried_fruit": 1, "dried_vegetables": 1,
+	"precision_component": 2
 }
 const RAINWATER_CAPACITY_BY_TIER := {1: 8, 2: 16}
 const RAINWATER_UPGRADE_COSTS := {"iron_ore": 6, "quartz": 3}
@@ -110,6 +113,9 @@ const BASE_POWER_BATTERY_CAPACITY := 180.0
 const BASE_POWER_STARTING_CHARGE := 18.0
 const SOLAR_GENERATION_RATE := 0.64
 const MILLING_POWER_COST := 6.0
+const FABRICATOR_POWER_COST := 10.0
+const POWER_PRIORITY_RESERVE := 24.0
+const POWER_PRIORITY_MODES := ["balanced", "grain_mill", "field_fabricator"]
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -148,6 +154,7 @@ var _placed_building_records: Array[Dictionary] = []
 var _base_storage_inventory: Dictionary = {}
 var _power_battery_energy := BASE_POWER_STARTING_CHARGE
 var _power_network_enabled := true
+var _power_priority_mode := "balanced"
 var _power_status_elapsed := 0.0
 
 func _process(delta: float) -> void:
@@ -1079,6 +1086,7 @@ func get_persistent_state() -> Dictionary:
 		"base_storage_inventory": _base_storage_inventory.duplicate(true),
 		"base_power_battery_energy": _power_battery_energy,
 		"base_power_network_enabled": _power_network_enabled,
+		"base_power_priority_mode": _power_priority_mode,
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1111,6 +1119,8 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_rainwater_capacity_tier = clampi(int(state.get("rainwater_capacity_tier", 1)), 1, 2)
 	_power_battery_energy = clampf(float(state.get("base_power_battery_energy", BASE_POWER_STARTING_CHARGE)), 0.0, BASE_POWER_BATTERY_CAPACITY)
 	_power_network_enabled = bool(state.get("base_power_network_enabled", true))
+	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
+	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
 	_power_status_elapsed = 0.0
 	_placed_building_records.clear()
 	var building_value = state.get("placed_buildings", [])
@@ -1329,7 +1339,7 @@ func get_solar_generation_factor() -> float:
 
 func get_power_system_status() -> String:
 	var grid_state := "ON" if _power_network_enabled else "OFF"
-	return "POWER GRID %s  |  BATTERY %d/%d  |  SOLAR %d%%" % [grid_state, roundi(_power_battery_energy), get_power_battery_capacity(), roundi(get_solar_generation_factor() * 100.0)]
+	return "GRID %s  |  BATTERY %d/%d  |  SOLAR %d%%  |  PRIORITY %s" % [grid_state, roundi(_power_battery_energy), get_power_battery_capacity(), roundi(get_solar_generation_factor() * 100.0), get_power_priority_label()]
 
 
 func _update_base_power(delta: float) -> void:
@@ -1344,12 +1354,18 @@ func _update_base_power(delta: float) -> void:
 			power_status_changed.emit(get_power_system_status())
 
 
-func consume_base_power(amount: float, actor: Node = null) -> bool:
+func consume_base_power(amount: float, actor: Node = null, consumer_id: String = "") -> bool:
 	var safe_amount := maxf(amount, 0.0)
 	if safe_amount <= 0.0:
 		return false
+	if consumer_id not in ["grain_mill", "field_fabricator"]:
+		_notify_power_actor(actor, "UNKNOWN POWER LOAD  /  REQUEST REJECTED")
+		return false
 	if not _power_network_enabled:
 		_notify_power_actor(actor, "POWER GRID OFF  /  ENABLE IT AT THE DISTRIBUTION BOARD")
+		return false
+	if _power_priority_mode != "balanced" and consumer_id != _power_priority_mode and _power_battery_energy - safe_amount < POWER_PRIORITY_RESERVE:
+		_notify_power_actor(actor, "POWER RESERVED  /  %s HAS PRIORITY" % get_power_priority_label())
 		return false
 	if _power_battery_energy + 0.0001 < safe_amount:
 		_notify_power_actor(actor, "POWER LOW  /  WAIT FOR SOLAR CHARGING")
@@ -1357,6 +1373,36 @@ func consume_base_power(amount: float, actor: Node = null) -> bool:
 	_power_battery_energy = maxf(_power_battery_energy - safe_amount, 0.0)
 	power_status_changed.emit(get_power_system_status())
 	return true
+
+
+func get_power_priority_mode() -> String:
+	return _power_priority_mode
+
+
+func get_power_priority_label() -> String:
+	match _power_priority_mode:
+		"grain_mill":
+			return "MILL"
+		"field_fabricator":
+			return "FABRICATOR"
+		_:
+			return "BALANCED"
+
+
+func set_power_priority_mode(mode: String, actor: Node = null) -> bool:
+	if not POWER_PRIORITY_MODES.has(mode):
+		return false
+	_power_priority_mode = mode
+	_notify_power_actor(actor, "POWER PRIORITY  /  " + get_power_priority_label())
+	power_status_changed.emit(get_power_system_status())
+	return true
+
+
+func cycle_power_priority_mode(actor: Node = null) -> String:
+	var current_index := POWER_PRIORITY_MODES.find(_power_priority_mode)
+	var next_index := posmod(current_index + 1, POWER_PRIORITY_MODES.size())
+	set_power_priority_mode(str(POWER_PRIORITY_MODES[next_index]), actor)
+	return _power_priority_mode
 
 
 func toggle_power_network(actor: Node = null) -> bool:
@@ -1968,8 +2014,20 @@ func _create_power_infrastructure() -> void:
 	distribution_board.call("configure", self)
 	add_child(distribution_board)
 
+	var priority_selector := PowerPrioritySelectorScript.new()
+	priority_selector.name = "FrontierPowerPrioritySelector"
+	priority_selector.position = Vector3(-11.2, get_height(-11.2, -22.5), -22.5)
+	priority_selector.call("configure", self)
+	add_child(priority_selector)
 
-func _create_base_storage_stations() -> void:
+	var fabricator := PowerFabricatorScript.new()
+	fabricator.name = "FrontierPowerFabricator"
+	fabricator.position = Vector3(-5.8, get_height(-5.8, -18.0), -18.0)
+	fabricator.call("configure", self)
+	add_child(fabricator)
+
+
+func _create_base_storage_stations() -> void
 	var chest := BaseStorageChestScript.new()
 	chest.name = "FrontierBaseStorageChest"
 	chest.position = Vector3(13.2, get_height(13.2, -7.2), -7.2)
