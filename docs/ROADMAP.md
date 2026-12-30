@@ -74,8 +74,9 @@ The game is developed as one repository and one coherent project. Each milestone
 - Bonded companions receive a small generated glowing sigil, follow the player within their owning terrain chunk, ignore normal herd/predator targeting, and are restored as bonded when that chunk is streamed again during the same game session.
 - Interacting with a bonded companion toggles its command between FOLLOW and STAY. The prompt changes to show the next available command, and the HUD confirms the selected order; a recreated companion defaults to FOLLOW.
 - A calm wild herbivore can be secured non-lethally in a one-creature Field Capsule after one Lumen Crystal calms it; one Quartz stabilizes the capsule. The player can carry one creature and release it only in a suitable species habitat. Relocated IDs suppress their original habitat spawn and are recreated in the destination chunk during the same session.
+- Bonded companions support two session-persistent Trail Training ranks. Rank 1 costs two Quartz; rank 2 costs three Quartz. Each rank increases bounded follow speed and extends compatible food search range; training is restored when the creature's chunk reloads.
 - Player inventory now supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. Bonded-creature records are held by WorldBuilder for the current run only.
-- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
+- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, Follow/Stay commands, two-rank Trail Training, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
 ### Remaining work
 - [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
@@ -87,7 +88,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Restore bonded status from stable creature IDs when a terrain chunk is recreated in the same game session; bonded companions are not predator prey.
 - [x] Add interaction-based Follow/Stay commands with contextual prompts and HUD confirmation for bonded companions.
 - [x] Add non-lethal one-creature Field Capsule capture, Quartz stabilization, safe habitat release, and same-session relocation records.
-- [ ] Add companion training, cross-chunk companion travel, and persistent save data across app restarts.
+- [x] Add two-rank Trail Training, Quartz costs, follow-speed and food-sense bonuses, and same-session training restoration.
+- [ ] Add cross-chunk companion travel and persistent save data across app restarts.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting

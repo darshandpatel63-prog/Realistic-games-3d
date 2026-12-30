@@ -24,7 +24,7 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
-- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands, and non-lethal Field Capsule transport.
+- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands, two-rank Trail Training, and non-lethal Field Capsule transport.
 - A rare code-generated Shadeprowler predator that patrols local territories, detects nearby wild herbivores, chases and bites them; wounded prey flee and can be defeated after repeated attacks. Bonded companions are excluded from its prey registry.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
@@ -50,11 +50,12 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Jump | Space |
 | Interact | E |
 | Capture / release a calm wild creature | C |
+| Train a nearby bonded companion | T |
 | Switch first/third person | V |
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, View, LOOK-, and LOOK+ controls. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, View, LOOK-, and LOOK+ controls. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and species-compatible food detection. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
 ## Manual multi-platform builds
 
@@ -66,7 +67,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 
@@ -86,6 +87,6 @@ The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capabl
 
 ## Status
 
-**Prototype stage — Phase 05 foraging, predator/prey, creature bonding, Follow/Stay commands, and Field Capsule transport added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
+**Prototype stage — Phase 05 foraging, predator/prey, creature bonding, Follow/Stay commands, Trail Training, and Field Capsule transport added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.

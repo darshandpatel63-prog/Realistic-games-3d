@@ -44,6 +44,7 @@ func _ready() -> void:
 	hud.jump_requested.connect(player.request_jump)
 	hud.interact_requested.connect(player.try_interact)
 	hud.capsule_action_requested.connect(player.try_capture_or_release)
+	hud.training_requested.connect(player.train_nearest_companion)
 	hud.sprint_changed.connect(player.set_mobile_sprinting)
 	hud.view_toggle_requested.connect(player.toggle_camera_mode)
 	hud.sensitivity_step_requested.connect(player.adjust_look_sensitivity)

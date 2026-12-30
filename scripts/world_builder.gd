@@ -384,7 +384,8 @@ func register_tamed_creature(creature_id: String, species_id: String, display_na
 		return false
 	_tamed_creature_records[creature_id] = {
 		"species_id": species_id,
-		"display_name": display_name
+		"display_name": display_name,
+		"training_level": 0
 	}
 	return true
 
@@ -399,6 +400,25 @@ func get_tamed_creature_count() -> int:
 
 func get_tamed_creature_records() -> Dictionary:
 	return _tamed_creature_records.duplicate(true)
+
+
+func get_creature_training_level(creature_id: String) -> int:
+	if not _tamed_creature_records.has(creature_id):
+		return 0
+	var record: Dictionary = _tamed_creature_records[creature_id]
+	return clampi(int(record.get("training_level", 0)), 0, 2)
+
+
+func set_creature_training_level(creature_id: String, training_level: int) -> bool:
+	if not _tamed_creature_records.has(creature_id):
+		return false
+	var current_level := get_creature_training_level(creature_id)
+	if training_level != current_level + 1 or training_level > 2:
+		return false
+	var record: Dictionary = _tamed_creature_records[creature_id]
+	record["training_level"] = training_level
+	_tamed_creature_records[creature_id] = record
+	return true
 
 
 func register_captured_creature(creature_id: String, species_id: String, display_name: String, origin_position: Vector3) -> bool:

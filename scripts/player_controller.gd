@@ -132,6 +132,41 @@ func notify_companion_command(creature_name: String, following: bool) -> void:
 		_hud.call("show_message", "COMPANION %s  /  %s" % [creature_name.to_upper(), command_status])
 
 
+func notify_companion_trained(creature_name: String, level: int, quartz_cost: int, follow_speed: float, food_range: float) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("set_creature_status", "COMPANION  /  %s  /  TRAIL TRAINING %d OF 2" % [creature_name.to_upper(), level])
+		_hud.call("show_message", "%s TRAINING RANK %d  /  FOLLOW %.2f  /  FOOD SENSE %.0fM" % [creature_name.to_upper(), level, follow_speed, food_range])
+
+
+func notify_companion_training_need(creature_name: String, quartz_cost: int) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s NEEDS %d QUARTZ FOR TRAIL TRAINING" % [creature_name.to_upper(), quartz_cost])
+
+
+func notify_companion_training_max(creature_name: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s HAS REACHED MAX TRAIL TRAINING" % creature_name.to_upper())
+
+
+func train_nearest_companion() -> void:
+	var nearest_companion: Node3D
+	var nearest_distance := 4.8
+	for candidate in get_tree().get_nodes_in_group("interactable"):
+		if not candidate is Node3D or not candidate.has_method("is_tamed") or not candidate.has_method("train_companion"):
+			continue
+		if not bool(candidate.call("is_tamed")):
+			continue
+		var distance := global_position.distance_to(candidate.global_position)
+		if distance <= nearest_distance:
+			nearest_distance = distance
+			nearest_companion = candidate
+	if not is_instance_valid(nearest_companion):
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "MOVE WITHIN 4.8M OF A BONDED COMPANION TO TRAIN")
+		return
+	nearest_companion.call("train_companion", self)
+
+
 func can_carry_creature() -> bool:
 	return _carried_creature_record.is_empty()
 
@@ -418,6 +453,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_C:
 		try_capture_or_release()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_T:
+		train_nearest_companion()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(event.relative * mouse_sensitivity)
 	elif event is InputEventScreenDrag:
@@ -575,6 +612,8 @@ func _update_prompt() -> void:
 	if is_instance_valid(_nearest_interactable):
 		if _nearest_interactable.has_method("get_interaction_label"):
 			prompt = "[E]  " + str(_nearest_interactable.call("get_interaction_label"))
+			if _nearest_interactable.has_method("is_tamed") and bool(_nearest_interactable.call("is_tamed")) and _nearest_interactable.has_method("get_training_label"):
+				prompt += "   |   [T / TRAIN] " + str(_nearest_interactable.call("get_training_label"))
 		else:
 			prompt = "[E]  Interact"
 	_hud.call("set_interaction_prompt", prompt)

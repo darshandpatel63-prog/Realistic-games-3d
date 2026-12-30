@@ -35,6 +35,7 @@ var _bond_required := 2
 var _calm_timer := 0.0
 var _is_tamed := false
 var _companion_stays := false
+var _training_level := 0
 var _is_dead := false
 var _bond_marker: MeshInstance3D
 var _clock := 0.0
@@ -111,6 +112,8 @@ func _ready() -> void:
 		_is_tamed = bool(_world.call("is_creature_tamed", wildlife_id))
 	if _is_tamed:
 		_bond_progress = _bond_required
+		if _world.has_method("get_creature_training_level"):
+			_training_level = clampi(int(_world.call("get_creature_training_level", wildlife_id)), 0, 2)
 		_apply_bonded_marker()
 	if is_instance_valid(_herd_controller) and _herd_controller.has_method("register_creature"):
 		_herd_controller.call("register_creature", self)
@@ -147,6 +150,56 @@ func is_tamed() -> bool:
 
 func is_companion_staying() -> bool:
 	return _companion_stays
+
+
+func get_training_level() -> int:
+	return _training_level
+
+
+func get_companion_follow_speed() -> float:
+	return 2.5 + float(_training_level) * 0.55
+
+
+func get_food_detection_range() -> float:
+	return 24.0 + float(_training_level) * 4.0
+
+
+func get_training_label() -> String:
+	if not _is_tamed:
+		return ""
+	if _training_level >= 2:
+		return "%s TRAIL TRAINING MAX" % _species_name.to_upper()
+	var next_cost := 2 if _training_level == 0 else 3
+	return "Train %s  /  RANK %d  /  %d QUARTZ" % [_species_name, _training_level + 1, next_cost]
+
+
+func train_companion(actor: Node) -> bool:
+	if not _is_tamed or _is_dead or not is_instance_valid(_world):
+		return false
+	if not actor is Node3D or (actor as Node3D).global_position.distance_to(global_position) > 4.8:
+		if is_instance_valid(actor) and actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "Move within 4.8 metres to train your companion.")
+		return false
+	if _training_level >= 2:
+		if actor.has_method("notify_companion_training_max"):
+			actor.call("notify_companion_training_max", _species_name)
+		return false
+	var next_level := _training_level + 1
+	var quartz_cost := 2 if next_level == 1 else 3
+	if not actor.has_method("get_resource_count") or int(actor.call("get_resource_count", "quartz")) < quartz_cost:
+		if actor.has_method("notify_companion_training_need"):
+			actor.call("notify_companion_training_need", _species_name, quartz_cost)
+		return false
+	if not actor.has_method("consume_resource") or not bool(actor.call("consume_resource", "quartz", quartz_cost)):
+		return false
+	if not _world.has_method("set_creature_training_level") or not bool(_world.call("set_creature_training_level", wildlife_id, next_level)):
+		if actor.has_method("notify_resource_collected"):
+			actor.call("notify_resource_collected", "quartz", "Quartz", quartz_cost)
+		return false
+	_training_level = next_level
+	if actor.has_method("notify_companion_trained"):
+		actor.call("notify_companion_trained", _species_name, _training_level, quartz_cost, get_companion_follow_speed(), get_food_detection_range())
+	return true
 
 
 func is_available_prey() -> bool:
@@ -440,8 +493,9 @@ func _update_companion_follow(delta: float, chunk: Node3D, player_local: Vector3
 	var remaining := direction.length()
 	if remaining > 0.35:
 		direction /= maxf(remaining, 0.001)
-		position.x = move_toward(position.x, _roam_target.x, 2.5 * delta)
-		position.z = move_toward(position.z, _roam_target.z, 2.5 * delta)
+		var follow_speed := get_companion_follow_speed()
+		position.x = move_toward(position.x, _roam_target.x, follow_speed * delta)
+		position.z = move_toward(position.z, _roam_target.z, follow_speed * delta)
 		var facing := atan2(-direction.x, -direction.z)
 		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
 	_update_ground_height(delta, chunk)
@@ -453,7 +507,7 @@ func _try_find_food(chunk: Node3D) -> bool:
 			"find_nearest_food",
 			_species_id,
 			global_position,
-			24.0
+			get_food_detection_range()
 		)
 		if is_instance_valid(food_source):
 			_food_target = food_source as Node3D

@@ -6,6 +6,7 @@ signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
 signal capsule_action_requested
+signal training_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
@@ -30,6 +31,7 @@ func _ready() -> void:
 	mobile_controls.jump_requested.connect(func(): jump_requested.emit())
 	mobile_controls.interact_requested.connect(func(): interact_requested.emit())
 	mobile_controls.capsule_action_requested.connect(func(): capsule_action_requested.emit())
+	mobile_controls.training_requested.connect(func(): training_requested.emit())
 	mobile_controls.sprint_changed.connect(func(value: bool): sprint_changed.emit(value))
 	mobile_controls.view_toggle_requested.connect(func(): view_toggle_requested.emit())
 	mobile_controls.sensitivity_step_requested.connect(func(step: float): sensitivity_step_requested.emit(step))
@@ -125,6 +127,11 @@ func set_inventory_status(value: String) -> void:
 func set_capsule_action_label(value: String) -> void:
 	if is_instance_valid(_mobile_controls) and _mobile_controls.has_method("set_capsule_action_label"):
 		_mobile_controls.call("set_capsule_action_label", value)
+
+
+func set_training_action_label(value: String) -> void:
+	if is_instance_valid(_mobile_controls) and _mobile_controls.has_method("set_training_action_label"):
+		_mobile_controls.call("set_training_action_label", value)
 
 
 func set_creature_status(value: String) -> void:
