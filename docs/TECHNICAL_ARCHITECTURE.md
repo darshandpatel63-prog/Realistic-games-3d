@@ -44,6 +44,14 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 5. **Simulation radius:** expensive NPC and creature logic runs near the player; distant agents use simplified simulation.
 6. **Persistence:** save player state and world deltas separately from immutable seed-generated data.
 
+## Streaming terrain implementation
+- `WorldBuilder` owns the deterministic height function and world seed. Terrain chunks call that shared function so adjacent chunk edges evaluate to the same height.
+- `WorldStreamer` tracks the player's current 64m chunk coordinate, queues missing chunks nearest-first, builds a bounded number per frame, and unloads chunks beyond the active radius plus padding.
+- Near chunks use a 33 by 33 vertex grid; outer active chunks use a 17 by 17 grid. Both grids align at shared chunk boundaries.
+- Each chunk owns its generated ArrayMesh and matching ConcavePolygonShape3D collision.
+- Biome-like vertex colours are derived from deterministic moisture and temperature noise fields. They are visual masks, not yet gameplay biome systems.
+- Generation is currently incremental on the main thread. Worker-thread generation is intentionally deferred until thread-safe data generation and main-thread resource creation can be tested.
+
 ## Rendering and performance
 
 - Prefer instanced geometry over one Node3D per plant or stone.
