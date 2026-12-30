@@ -57,7 +57,11 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - A normalized world clock drives sun direction, sky/ground colours, ambient energy, and fog. The initial day is configurable and the cycle defaults to 15 minutes.
 - A seeded weather scheduler transitions between clear, overcast, rain, and storm states. Each state blends cloud coverage and lighting targets instead of changing the whole scene abruptly.
 - Clouds use one code-authored spatial shader on a large plane that follows the player. Rain uses one GPU particle emitter, capped at 220 particles and centered above the active player.
-- The HUD displays the current world clock and weather. No audio, gameplay temperature simulation, wildlife, or chunk-streamed resources are claimed as complete yet.
+- Weather transitions set target wind strength and a seeded wind direction. The controller smooths wind intensity, updates rain drift, and broadcasts wind state to the world builder.
+- The tree-crown shader uses shared wind-strength and direction uniforms, with a light gust variation; trunks remain stable to avoid excessive motion and vertex cost.
+- `WorldBuilder` uses a separate deterministic climate-noise seed to estimate regional temperature, altitude cooling, and temperature zones. The controller adds day/night and weather modifiers for the player's current HUD reading.
+- The HUD displays time, weather, approximate in-game temperature/climate zone, and normalized wind intensity. These are game-system values, not a real-world weather forecast.
+- Environmental audio, wildlife, and chunk-streamed resources are not claimed as complete yet.
 
 ## Rendering and performance
 
