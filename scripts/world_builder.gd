@@ -37,18 +37,19 @@ func get_loaded_chunk_count() -> int:
 	return 0
 
 
-func get_chunk_resource_spawns(coordinate: Vector2i) -> Array[Dictionary]:
+func get_chunk_resource_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
 	var spawns: Array[Dictionary] = []
 	var rng := RandomNumberGenerator.new()
 	var chunk_seed := world_seed + coordinate.x * 73856093 + coordinate.y * 19349663
 	rng.seed = int(abs(chunk_seed))
 	var target_count := rng.randi_range(1, 3)
-	var origin_x := float(coordinate.x) * 64.0
-	var origin_z := float(coordinate.y) * 64.0
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
 	var attempts := 0
 	var candidate_index := 0
+	var valid_spawn_count := 0
 
-	while spawns.size() < target_count and attempts < target_count * 16:
+	while valid_spawn_count < target_count and attempts < target_count * 16:
 		attempts += 1
 		var local_x := rng.randf_range(5.0, 59.0)
 		var local_z := rng.randf_range(5.0, 59.0)
@@ -56,9 +57,6 @@ func get_chunk_resource_spawns(coordinate: Vector2i) -> Array[Dictionary]:
 		var world_z := origin_z + local_z
 		var resource_id := "%d:%d:%d" % [coordinate.x, coordinate.y, candidate_index]
 		candidate_index += 1
-		if is_resource_collected(resource_id):
-			continue
-
 		if Vector2(world_x, world_z).length() < 19.0:
 			continue
 		if Vector2(world_x - 42.0, world_z + 52.0).length() < 11.0:
@@ -89,6 +87,10 @@ func get_chunk_resource_spawns(coordinate: Vector2i) -> Array[Dictionary]:
 			resource_kind = "quartz"
 			display_name = "Quartz"
 			amount = rng.randi_range(1, 2)
+
+		valid_spawn_count += 1
+		if is_resource_collected(resource_id):
+			continue
 
 		spawns.append({
 			"id": resource_id,
