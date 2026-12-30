@@ -38,7 +38,7 @@ func _build_structure() -> void:
 		pillar.position = Vector3(side * 1.78, 1.55, 0.0)
 		add_child(pillar)
 
-		var crystal_mesh := ConeMesh.new()
+		var crystal_mesh := CylinderMesh.new()
 		crystal_mesh.bottom_radius = 0.34
 		crystal_mesh.top_radius = 0.0
 		crystal_mesh.height = 0.85
@@ -55,7 +55,7 @@ func _build_structure() -> void:
 	torus.inner_radius = 1.16
 	torus.outer_radius = 1.38
 	torus.ring_segments = 48
-	torus.ring_sides = 10
+	torus.rings = 10
 	_ring.mesh = torus
 	_ring.material_override = _ring_material
 	_ring.rotation.x = deg_to_rad(90.0)
