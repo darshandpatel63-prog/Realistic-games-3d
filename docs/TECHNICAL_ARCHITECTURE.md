@@ -52,6 +52,13 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - Biome-like vertex colours are derived from deterministic moisture and temperature noise fields. They are visual masks, not yet gameplay biome systems.
 - Generation is currently incremental on the main thread. Worker-thread generation is intentionally deferred until thread-safe data generation and main-thread resource creation can be tested.
 
+## Living environment implementation
+- `EnvironmentController` owns the runtime `WorldEnvironment`, sky material, and sun light independently of terrain generation.
+- A normalized world clock drives sun direction, sky/ground colours, ambient energy, and fog. The initial day is configurable and the cycle defaults to 15 minutes.
+- A seeded weather scheduler transitions between clear, overcast, rain, and storm states. Each state blends cloud coverage and lighting targets instead of changing the whole scene abruptly.
+- Clouds use one code-authored spatial shader on a large plane that follows the player. Rain uses one GPU particle emitter, capped at 220 particles and centered above the active player.
+- The HUD displays the current world clock and weather. No audio, gameplay temperature simulation, wildlife, or chunk-streamed resources are claimed as complete yet.
+
 ## Rendering and performance
 
 - Prefer instanced geometry over one Node3D per plant or stone.
