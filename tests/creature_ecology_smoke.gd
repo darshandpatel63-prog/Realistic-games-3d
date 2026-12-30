@@ -48,7 +48,7 @@ func _run() -> void:
 				_check(str(predator_spawn.get("species", "")) == "shadeprowler", "Predator uses the Shadeprowler species")
 				seen_predator_ids[predator_id] = true
 				var prey_position: Vector3 = generated[0].get("local_position", Vector3.ZERO)
-				var predator_prey_distance := predator_position.distance_to(prey_position)
+				var predator_prey_distance := Vector2(predator_position.x - prey_position.x, predator_position.z - prey_position.z).length()
 				_check(predator_prey_distance >= 9.0 and predator_prey_distance <= 22.0, "Predator spawns within its local hunting territory")
 				_check(predator_position.x >= 8.0 and predator_position.x <= 56.0, "Predator stays within chunk X bounds")
 				_check(predator_position.z >= 8.0 and predator_position.z <= 56.0, "Predator stays within chunk Z bounds")
