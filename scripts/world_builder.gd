@@ -6,6 +6,11 @@ const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
 const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
 const FarmPlotScript = preload("res://scripts/farm_plot.gd")
 const CompostBinScript = preload("res://scripts/compost_bin.gd")
+const RainwaterCisternScript = preload("res://scripts/rainwater_cistern.gd")
+
+const RAINWATER_CAPACITY := 8
+const RAINWATER_SECONDS_PER_UNIT := 34.0
+const AUTO_IRRIGATION_INTERVAL := 22.0
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -26,6 +31,11 @@ var _resource_mining_hits: Dictionary = {}
 var _renewable_resource_ready_at: Dictionary = {}
 var _farm_crop_records: Dictionary = {}
 var _farm_soil_fertility: Dictionary = {}
+var _rainwater_units := 0
+var _rainwater_collection_progress := 0.0
+var _irrigation_enabled := true
+var _auto_irrigation_elapsed := 0.0
+var _environment_source: Node
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
@@ -281,6 +291,10 @@ func get_chunk_fruit_tree_spawns(coordinate: Vector2i, chunk_size: float) -> Arr
 		break
 
 	return spawns
+
+
+func set_environment_source(environment_source: Node) -> void:
+	_environment_source = environment_source
 
 
 func set_wildlife_audio(audio_controller: Node) -> void:
@@ -851,6 +865,9 @@ func get_persistent_state() -> Dictionary:
 		"renewable_resource_cooldowns": renewable_records,
 		"farm_crop_records": _farm_crop_records.duplicate(true),
 		"farm_soil_fertility": _farm_soil_fertility.duplicate(true),
+		"rainwater_units": _rainwater_units,
+		"rainwater_collection_progress": _rainwater_collection_progress,
+		"auto_irrigation_enabled": _irrigation_enabled,
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
 		"transported_creatures": transported_records
@@ -917,6 +934,13 @@ func load_persistent_state(state: Dictionary) -> bool:
 				var fertility := clampi(int(soil_value[plot_id_value]), 0, 2)
 				if fertility > 0:
 					_farm_soil_fertility[plot_id] = fertility
+
+	_rainwater_units = clampi(int(state.get("rainwater_units", 0)), 0, RAINWATER_CAPACITY)
+	_rainwater_collection_progress = clampf(float(state.get("rainwater_collection_progress", 0.0)), 0.0, RAINWATER_SECONDS_PER_UNIT)
+	if _rainwater_units >= RAINWATER_CAPACITY:
+		_rainwater_collection_progress = 0.0
+	_irrigation_enabled = bool(state.get("auto_irrigation_enabled", true))
+	_auto_irrigation_elapsed = 0.0
 
 	_discovered_creatures.clear()
 	var discovered_value = state.get("discovered_creatures", [])
@@ -1377,6 +1401,54 @@ func _create_starter_farm() -> void:
 		plot.position = Vector3(x, get_height(x, z) + 0.04, z)
 		plot.call("configure", "starter_plot_%d" % (plot_index + 1), self)
 		add_child(plot)
+	_create_rainwater_cistern()
+	_create_irrigation_channels()
+
+
+func _create_rainwater_cistern() -> void:
+	var cistern := RainwaterCisternScript.new()
+	cistern.name = "FrontierRainwaterCistern"
+	cistern.position = Vector3(-14.2, get_height(-14.2, -7.1), -7.1)
+	cistern.call("configure", self, _environment_source)
+	add_child(cistern)
+
+
+func _create_irrigation_channels() -> void:
+	var channel_material := StandardMaterial3D.new()
+	channel_material.albedo_color = Color(0.24, 0.19, 0.13)
+	channel_material.roughness = 0.94
+	var water_material := StandardMaterial3D.new()
+	water_material.albedo_color = Color(0.08, 0.34, 0.48)
+	water_material.metallic = 0.12
+	water_material.roughness = 0.28
+	_add_irrigation_channel(Vector3(-14.2, 0.0, -7.1), Vector3(-14.2, 0.0, -8.0), channel_material, water_material)
+	_add_irrigation_channel(Vector3(-14.2, 0.0, -8.0), Vector3(-6.3, 0.0, -8.0), channel_material, water_material)
+	for x in [-11.0, -8.65, -6.3]:
+		_add_irrigation_channel(Vector3(x, 0.0, -8.0), Vector3(x, 0.0, -8.9), channel_material, water_material)
+
+
+func _add_irrigation_channel(start_point: Vector3, end_point: Vector3, channel_material: Material, water_material: Material) -> void:
+	var midpoint := (start_point + end_point) * 0.5
+	var delta := end_point - start_point
+	var length := maxf(absf(delta.x), absf(delta.z))
+	var along_x := absf(delta.x) >= absf(delta.z)
+	var channel_size := Vector3(length, 0.11, 0.16) if along_x else Vector3(0.16, 0.11, length)
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = channel_size
+	var base := MeshInstance3D.new()
+	base.mesh = base_mesh
+	base.material_override = channel_material
+	base.position = Vector3(midpoint.x, get_height(midpoint.x, midpoint.z) + 0.055, midpoint.z)
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(base)
+	var water_mesh := BoxMesh.new()
+	water_mesh.size = Vector3(maxf(length - 0.08, 0.08), 0.018, 0.045) if along_x else Vector3(0.045, 0.018, maxf(length - 0.08, 0.08))
+	var water := MeshInstance3D.new()
+	water.mesh = water_mesh
+	water.material_override = water_material
+	water.position = base.position + Vector3(0.0, 0.065, 0.0)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
 
 
 func _create_compost_bin() -> void:
@@ -1388,6 +1460,69 @@ func _create_compost_bin() -> void:
 
 func get_farm_soil_fertility(plot_id: String) -> int:
 	return clampi(int(_farm_soil_fertility.get(plot_id, 0)), 0, 2)
+
+
+func get_rainwater_units() -> int:
+	return _rainwater_units
+
+
+func get_rainwater_fill_ratio() -> float:
+	return clampf((float(_rainwater_units) + _rainwater_collection_progress / RAINWATER_SECONDS_PER_UNIT) / float(RAINWATER_CAPACITY), 0.0, 1.0)
+
+
+func is_auto_irrigation_enabled() -> bool:
+	return _irrigation_enabled
+
+
+func get_irrigation_status() -> String:
+	return "AUTO IRRIGATION %s  /  RAINWATER %d/%d" % ["ON" if _irrigation_enabled else "OFF", _rainwater_units, RAINWATER_CAPACITY]
+
+
+func toggle_auto_irrigation() -> bool:
+	_irrigation_enabled = not _irrigation_enabled
+	_auto_irrigation_elapsed = 0.0
+	return _irrigation_enabled
+
+
+func update_irrigation_system(delta: float, rain_strength: float) -> void:
+	var safe_delta := clampf(delta, 0.0, 1.0)
+	var safe_rain := clampf(rain_strength, 0.0, 1.0)
+	if safe_rain > 0.12 and _rainwater_units < RAINWATER_CAPACITY:
+		_rainwater_collection_progress += safe_delta * safe_rain
+		while _rainwater_collection_progress >= RAINWATER_SECONDS_PER_UNIT and _rainwater_units < RAINWATER_CAPACITY:
+			_rainwater_collection_progress -= RAINWATER_SECONDS_PER_UNIT
+			_rainwater_units += 1
+		if _rainwater_units >= RAINWATER_CAPACITY:
+			_rainwater_collection_progress = 0.0
+	elif _rainwater_units >= RAINWATER_CAPACITY:
+		_rainwater_collection_progress = 0.0
+
+	if not _irrigation_enabled or _rainwater_units <= 0:
+		_auto_irrigation_elapsed = 0.0
+		return
+	_auto_irrigation_elapsed += safe_delta
+	if _auto_irrigation_elapsed >= AUTO_IRRIGATION_INTERVAL:
+		_auto_irrigation_elapsed = 0.0
+		_water_next_crop_from_storage()
+
+
+func water_farm_crop_from_irrigation(plot_id: String) -> bool:
+	if not _irrigation_enabled or _rainwater_units <= 0 or not _farm_crop_records.has(plot_id):
+		return false
+	var record: Dictionary = _farm_crop_records[plot_id]
+	if int(record.get("watered_at_unix", 0)) > 0:
+		return false
+	_rainwater_units -= 1
+	record["watered_at_unix"] = int(Time.get_unix_time_from_system())
+	_farm_crop_records[plot_id] = record
+	return true
+
+
+func _water_next_crop_from_storage() -> bool:
+	for plot_id in ["starter_plot_1", "starter_plot_2", "starter_plot_3"]:
+		if water_farm_crop_from_irrigation(plot_id):
+			return true
+	return false
 
 
 func can_apply_farm_compost(plot_id: String) -> bool:

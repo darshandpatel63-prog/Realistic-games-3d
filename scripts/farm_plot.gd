@@ -28,7 +28,8 @@ func get_interaction_label() -> String:
 	if record.is_empty():
 		return "Plant a Crop Seed"
 	if int(record.get("watered_at_unix", 0)) <= 0:
-		return "Water the planted crop"
+		var irrigation_status := str(_world_source.call("get_irrigation_status")) if is_instance_valid(_world_source) and _world_source.has_method("get_irrigation_status") else "MANUAL WATERING"
+		return "Water the planted crop  /  " + irrigation_status
 	var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
 	if remaining > 0:
 		return "Crop growing  /  Optional compost  /  %d sec" % remaining
@@ -45,10 +46,14 @@ func interact(actor: Node) -> void:
 		if bool(_world_source.call("plant_farm_crop", _plot_id)):
 			_show(actor, "SEED PLANTED  /  WATER IT TO START GROWTH")
 	elif int(record.get("watered_at_unix", 0)) <= 0:
-		if not actor.has_method("water_crop") or not bool(actor.call("water_crop")):
-			return
-		if bool(_world_source.call("water_farm_crop", _plot_id)):
-			_show(actor, "CROP WATERED  /  GROWTH READY IN 4 MINUTES")
+		var watered_by_irrigation := bool(_world_source.call("water_farm_crop_from_irrigation", _plot_id))
+		if not watered_by_irrigation:
+			if not actor.has_method("water_crop") or not bool(actor.call("water_crop")):
+				return
+			if not bool(_world_source.call("water_farm_crop", _plot_id)):
+				return
+		var source_label := "RAINWATER IRRIGATION" if watered_by_irrigation else "CLEAN WATER"
+		_show(actor, "CROP WATERED BY %s  /  GROWTH READY IN 4 MINUTES" % source_label)
 	else:
 		var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
 		if remaining > 0:

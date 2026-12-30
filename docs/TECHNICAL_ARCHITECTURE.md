@@ -198,3 +198,12 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - Compost can be applied to a watered crop before maturity. Each starter plot has a saved soil-fertility rank from 0 to 2; each compost application adds one rank.
 - Mature crop yield is two vegetables plus its current fertility rank. After harvest, fertility decreases by one rather than resetting completely. This keeps compost optional and gives a modest, bounded benefit.
 - Player inventory persists plant scraps and compost; WorldBuilder persists plot fertility separately from active crop growth records. Old saves default both new inventory counts and all fertility ranks to zero.
+
+## Irrigation and rainwater management
+
+- A generated cistern is owned by the starter WorldBuilder farm and receives the live environment controller reference from `main.gd`.
+- The cistern reads the current rain-strength value and forwards elapsed time to WorldBuilder. Rainfall adds fractional progress; each 34 rain-intensity-weighted seconds grants one water portion up to an eight-portion capacity.
+- Procedural channels connect the cistern to all three starter plots. The channels are generated as simple batched-style mesh pieces, with no imported assets or extra scene dependencies.
+- Automatic irrigation is enabled by default. At a 22-second service interval, it waters the next planted/unwatered starter plot and consumes one stored rainwater portion. The cistern interaction toggles automation; when the tank is empty or automation is off, the existing manual clean-water watering path remains available.
+- WorldBuilder saves the stored units, fractional rainfall progress, and automation preference. Restore clamps the tank to capacity, bounds fractional progress, and defaults older saves to an empty cistern with automation enabled.
+- `tests/irrigation_water_smoke.gd` covers rain collection thresholds, capacity/state persistence, automatic watering, irrigation consumption, manual fallback, cistern interaction, and live environment wiring. Source assertions require Godot 4.8 execution before runtime acceptance.

@@ -116,7 +116,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add a generated Frontier Workbench with Stone → Iron → Crystal Pickaxe upgrades, resource costs, and saved tool tier.
 - [x] Add deterministic shore fishing spots in suitable low coastal terrain, renewable raw-fish catches, and per-spot cooldown persistence.
 - [x] Add a generated starter campfire that converts one raw fish into one cooked fish; cooked fish restores 52 hunger and is consumed before rations/berries.
-- [ ] Add farming, broader cooking recipes, craftable resource/tool recipes, and portable storage.
+- [x] Add starter farming, orchard, compost, and soil-fertility progression.
+- [ ] Add broader cooking recipes, craftable resource/tool recipes, and portable storage.
 - [ ] Balance survival drain and recovery rates on an actual Android device.
 
 ## Phase 07 — Building and civilization
@@ -197,3 +198,13 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Increase harvest yield from two to up to four vegetables using soil fertility.
 - [x] Persist soil fertility per starter plot; fertility declines by one after each harvest.
 - [ ] Validate compost crafting, soil visuals, save/load, and yield balance in Godot 4.8 on Android.
+
+
+## Phase — Irrigation and rainwater management
+- [x] Add a code-generated rainwater cistern with an eight-portion storage cap.
+- [x] Collect water from live rain intensity, with fractional collection progress preserved.
+- [x] Generate channels from the cistern to the three starter farm plots.
+- [x] Add optional automatic irrigation that waters planted crops from stored rainwater.
+- [x] Keep manual clean-water watering as a fallback when automation is disabled or the tank is empty.
+- [x] Persist tank volume, collection progress, and automation preference in the world save.
+- [ ] Validate rain collection, irrigation timing, visuals, and save/load in Godot 4.8 on Android.

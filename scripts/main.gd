@@ -75,6 +75,7 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 		world.world_seed = seed_generator.randi() & 0x7fffffff
 	add_child(world)
 	world.set_wildlife_audio(environment_controller)
+	world.set_environment_source(environment_controller)
 	world.build_world()
 	environment_controller.set_world_reference(world)
 
