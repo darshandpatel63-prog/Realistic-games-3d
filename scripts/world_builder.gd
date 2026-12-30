@@ -197,7 +197,7 @@ func _create_forest() -> void:
 	trunk_material.roughness = 0.98
 	trunk_mesh.material = trunk_material
 
-	var foliage_mesh := ConeMesh.new()
+	var foliage_mesh := CylinderMesh.new()
 	foliage_mesh.bottom_radius = 1.28
 	foliage_mesh.top_radius = 0.035
 	foliage_mesh.height = 3.5
