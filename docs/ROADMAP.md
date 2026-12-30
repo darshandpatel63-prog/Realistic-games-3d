@@ -26,10 +26,18 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Step-up handling, input remapping, invert-Y settings UI, and physical-device validation.
 
 ## Phase 03 — Streaming open world
-- Deterministic terrain chunks and asynchronous generation.
-- Distance-based level of detail and visibility culling.
-- Biome masks, rivers, lakes, coastlines, caves, and traversable mountain passes.
-- Saveable world seeds and player changes.
+- [x] Replace the single fixed terrain surface with player-following 64m terrain chunks.
+- [x] Queue chunk creation with a bounded per-frame generation budget.
+- [x] Unload chunks outside the configured streaming radius.
+- [x] Use higher vertex resolution near the player and lower resolution farther away.
+- [x] Keep chunk collision aligned with each generated terrain mesh.
+- [x] Use one reproducible world seed for terrain noise and initial procedural vegetation placement.
+- [x] Add deterministic moisture/temperature-inspired biome colour masks to terrain.
+- [ ] Move vegetation and resource placement fully into chunk-scoped streaming.
+- [ ] Add worker-thread data generation with safe main-thread mesh/collision creation.
+- [ ] Add river, lake, coastline, cave, and traversable mountain-pass systems.
+- [ ] Persist world seed and player-made world changes in save data.
+- [ ] Validate chunk seams, long-distance traversal, memory use, and Android frame time in Godot.
 
 ## Phase 04 — Living environment
 - Day/night cycle, cloud layers, wind, rain, storms, and temperature zones.
