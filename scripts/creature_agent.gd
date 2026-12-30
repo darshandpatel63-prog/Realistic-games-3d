@@ -434,6 +434,7 @@ func _build_visuals() -> void:
 func _update_animation(delta: float) -> void:
 	if not is_instance_valid(_body_root):
 		return
+	var ridgehorn := _species_id == "ridgehorn"
 	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE
 	var gait_speed := (9.0 if ridgehorn else 8.0) if _state == Behavior.FLEE else (3.2 if ridgehorn else 3.8)
 	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
