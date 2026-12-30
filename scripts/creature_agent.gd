@@ -1,6 +1,6 @@
 extends Node3D
 
-enum Behavior { GRAZE, ROAM, FLEE }
+enum Behavior { GRAZE, ROAM, FLEE, SEEK_FOOD, EAT }
 
 const CHUNK_EDGE := 64.0
 
@@ -26,6 +26,9 @@ var _home_position := Vector3.ZERO
 var _roam_target := Vector3.ZERO
 var _state := Behavior.GRAZE
 var _state_timer := 2.0
+var _food_target: Node3D
+var _hunger := 0.42
+var _food_search_timer := 4.0
 var _clock := 0.0
 var _gait_phase := 0.0
 var _body_root: Node3D
@@ -52,6 +55,8 @@ func configure(
 	_apply_species_profile(species_id)
 	_gait_phase = _rng.randf_range(0.0, TAU)
 	_state_timer = _rng.randf_range(1.5, 4.0)
+	_hunger = _rng.randf_range(0.35, 0.52)
+	_food_search_timer = _rng.randf_range(3.0, 6.0)
 
 
 func _apply_species_profile(species_id: String) -> void:
@@ -142,6 +147,7 @@ func _update_behavior(delta: float) -> void:
 
 	if distance_to_player <= alert_radius:
 		if _state != Behavior.FLEE:
+			_food_target = null
 			_set_flee_target(_player_target.global_position, _rng.randf_range(10.0, 14.0))
 			if is_instance_valid(_herd_controller) and _herd_controller.has_method("broadcast_alarm"):
 				_herd_controller.call("broadcast_alarm", self, _player_target.global_position)
@@ -152,19 +158,55 @@ func _update_behavior(delta: float) -> void:
 		if _state_timer <= 0.0:
 			_state = Behavior.ROAM
 			_choose_roam_target()
-	else:
+	elif _state == Behavior.EAT:
 		_state_timer -= delta
 		if _state_timer <= 0.0:
-			if _state == Behavior.GRAZE:
-				_state = Behavior.ROAM
-				_choose_roam_target()
-			elif _rng.randf() < 0.58:
-				_state = Behavior.GRAZE
-				_state_timer = _rng.randf_range(2.0, 5.0)
+			_state = Behavior.GRAZE
+			_state_timer = _rng.randf_range(2.0, 4.0)
+	elif _state == Behavior.SEEK_FOOD:
+		if not is_instance_valid(_food_target) or not bool(_food_target.call("is_available")):
+			_food_target = null
+			_state = Behavior.ROAM
+			_food_search_timer = 5.0
+			_choose_roam_target()
+		else:
+			_roam_target = chunk.to_local(_food_target.global_position)
+			if global_position.distance_to(_food_target.global_position) <= 1.45:
+				var ate_food := bool(_food_target.call("consume_for", _species_id))
+				_food_target = null
+				if ate_food:
+					_hunger = maxf(_hunger - 0.52, 0.0)
+					_state = Behavior.EAT
+					_state_timer = 2.6
+				else:
+					_state = Behavior.ROAM
+					_choose_roam_target()
 			else:
-				_choose_roam_target()
+				_state_timer -= delta
+				if _state_timer <= 0.0:
+					_food_target = null
+					_state = Behavior.ROAM
+					_food_search_timer = 5.0
+					_choose_roam_target()
+	else:
+		_hunger = minf(_hunger + delta * 0.0018, 1.0)
+		_food_search_timer -= delta
+		if _hunger >= 0.62 and _food_search_timer <= 0.0:
+			_try_find_food(chunk)
+		if _state != Behavior.SEEK_FOOD:
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				if _state == Behavior.GRAZE:
+					_state = Behavior.ROAM
+					_choose_roam_target()
+				elif _rng.randf() < 0.58:
+					_state = Behavior.GRAZE
+					_state_timer = _rng.randf_range(2.0, 5.0)
+				else:
+					_state = Behavior.ROAM
+					_choose_roam_target()
 
-	if _state == Behavior.GRAZE:
+	if _state == Behavior.GRAZE or _state == Behavior.EAT:
 		_update_ground_height(delta, chunk)
 		return
 
@@ -173,6 +215,8 @@ func _update_behavior(delta: float) -> void:
 	if distance_to_target < 0.55:
 		if _state == Behavior.FLEE:
 			_state_timer -= delta
+		elif _state == Behavior.SEEK_FOOD:
+			_state_timer = minf(_state_timer, 0.25)
 		else:
 			_state = Behavior.GRAZE
 			_state_timer = _rng.randf_range(2.0, 5.0)
@@ -188,6 +232,24 @@ func _update_behavior(delta: float) -> void:
 	_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
 
 
+func _try_find_food(chunk: Node3D) -> bool:
+	if is_instance_valid(_herd_controller) and _herd_controller.has_method("find_nearest_food"):
+		var food_source = _herd_controller.call(
+			"find_nearest_food",
+			_species_id,
+			global_position,
+			24.0
+		)
+		if is_instance_valid(food_source):
+			_food_target = food_source as Node3D
+			_roam_target = chunk.to_local(_food_target.global_position)
+			_state = Behavior.SEEK_FOOD
+			_state_timer = 18.0
+			return true
+	_food_search_timer = _rng.randf_range(5.0, 8.0)
+	return false
+
+
 func _set_flee_target(threat_world_position: Vector3, flee_distance: float) -> void:
 	var chunk := get_parent() as Node3D
 	if not is_instance_valid(chunk):
@@ -198,6 +260,7 @@ func _set_flee_target(threat_world_position: Vector3, flee_distance: float) -> v
 		away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
 	away = away.normalized()
 	_roam_target = _clamp_local_position(position + away * flee_distance)
+	_food_target = null
 	_state = Behavior.FLEE
 	_state_timer = _rng.randf_range(2.0, 3.0)
 
@@ -433,12 +496,13 @@ func _update_animation(delta: float) -> void:
 	if not is_instance_valid(_body_root):
 		return
 	var ridgehorn := _species_id == "ridgehorn"
-	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE
+	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE or _state == Behavior.SEEK_FOOD
 	var gait_speed := (9.0 if ridgehorn else 8.0) if _state == Behavior.FLEE else (3.2 if ridgehorn else 3.8)
 	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
 	var gait := sin(_clock * gait_speed + _gait_phase) * gait_strength if moving else 0.0
 	for index in range(_leg_pivots.size()):
 		var phase_offset := 0.0 if index == 0 or index == 3 else PI
 		_leg_pivots[index].rotation.x = gait * (1.0 if index < 2 else -1.0) + sin(_clock * gait_speed + _gait_phase + phase_offset) * 0.04
-	_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.24 if _state == Behavior.GRAZE else 0.0, clampf(delta * 4.0, 0.0, 1.0))
+	var head_dip := 0.46 if _state == Behavior.EAT else (0.30 if _state == Behavior.GRAZE or _state == Behavior.SEEK_FOOD else 0.0)
+	_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, head_dip, clampf(delta * 4.0, 0.0, 1.0))
 	_tail_pivot.rotation.x = sin(_clock * 2.8 + _gait_phase) * 0.13
