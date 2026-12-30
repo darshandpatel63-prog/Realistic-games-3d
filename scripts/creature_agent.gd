@@ -1,0 +1,365 @@
+extends Node3D
+
+enum Behavior { GRAZE, ROAM, FLEE }
+
+const SPECIES_ID := "mossback"
+const SPECIES_NAME := "Mossback"
+const CHUNK_EDGE := 64.0
+
+@export_range(5.0, 30.0, 1.0) var alert_radius: float = 14.0
+@export_range(2.0, 8.0, 0.2) var flee_speed: float = 4.8
+@export_range(0.5, 3.0, 0.1) var roam_speed: float = 1.15
+
+var wildlife_id := ""
+var _world: Node
+var _player_target: Node3D
+var _rng := RandomNumberGenerator.new()
+var _home_position := Vector3.ZERO
+var _roam_target := Vector3.ZERO
+var _state := Behavior.GRAZE
+var _state_timer := 2.0
+var _clock := 0.0
+var _gait_phase := 0.0
+var _body_root: Node3D
+var _head_pivot: Node3D
+var _tail_pivot: Node3D
+var _leg_pivots: Array[Node3D] = []
+
+
+func configure(
+	id: String,
+	home_position: Vector3,
+	seed: int,
+	world_source: Node,
+	player_target: Node3D
+) -> void:
+	wildlife_id = id
+	_home_position = home_position
+	_rng.seed = seed
+	_world = world_source
+	_player_target = player_target
+	_gait_phase = _rng.randf_range(0.0, TAU)
+	_state_timer = _rng.randf_range(1.5, 4.0)
+
+
+func _ready() -> void:
+	add_to_group("interactable")
+	_build_visuals()
+	position = _home_position
+	_roam_target = _home_position
+	_state = Behavior.GRAZE
+
+
+func get_interaction_label() -> String:
+	return "Observe Mossback"
+
+
+func interact(actor: Node) -> void:
+	if not is_instance_valid(actor) or not is_instance_valid(_world):
+		return
+	if not _world.has_method("discover_creature"):
+		return
+
+	var newly_discovered := bool(_world.call("discover_creature", SPECIES_ID, SPECIES_NAME))
+	var total_records := int(_world.call("get_discovered_creature_count"))
+	if actor.has_method("notify_creature_observed"):
+		actor.call("notify_creature_observed", SPECIES_NAME, newly_discovered, total_records)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	_update_behavior(delta)
+	_update_animation(delta)
+
+
+func _update_behavior(delta: float) -> void:
+	if not is_instance_valid(_world) or not is_instance_valid(_player_target):
+		return
+	var chunk := get_parent() as Node3D
+	if not is_instance_valid(chunk):
+		return
+
+	var player_local := chunk.to_local(_player_target.global_position)
+	var distance_to_player := Vector2(
+		player_local.x - position.x,
+		player_local.z - position.z
+	).length()
+
+	if distance_to_player <= alert_radius:
+		var away := Vector3(position.x - player_local.x, 0.0, position.z - player_local.z)
+		if away.length_squared() < 0.01:
+			away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
+		away = away.normalized()
+		_roam_target = _clamp_local_position(position + away * 11.0)
+		_state = Behavior.FLEE
+		_state_timer = 1.8
+	elif _state == Behavior.FLEE:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			_state = Behavior.ROAM
+			_choose_roam_target()
+	else:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			if _state == Behavior.GRAZE:
+				_state = Behavior.ROAM
+				_choose_roam_target()
+			elif _rng.randf() < 0.58:
+				_state = Behavior.GRAZE
+				_state_timer = _rng.randf_range(2.0, 5.0)
+			else:
+				_choose_roam_target()
+
+	if _state == Behavior.GRAZE:
+		_update_ground_height(delta, chunk)
+		return
+
+	var direction := Vector3(_roam_target.x - position.x, 0.0, _roam_target.z - position.z)
+	var distance_to_target := direction.length()
+	if distance_to_target < 0.55:
+		if _state == Behavior.FLEE:
+			_state_timer -= delta
+		else:
+			_state = Behavior.GRAZE
+			_state_timer = _rng.randf_range(2.0, 5.0)
+		_update_ground_height(delta, chunk)
+		return
+
+	direction /= maxf(distance_to_target, 0.001)
+	var speed := flee_speed if _state == Behavior.FLEE else roam_speed
+	position.x = move_toward(position.x, _roam_target.x, speed * delta)
+	position.z = move_toward(position.z, _roam_target.z, speed * delta)
+	_update_ground_height(delta, chunk)
+	var facing := atan2(-direction.x, -direction.z)
+	_body_root.rotation.y = lerp_angle(_body_root.rotation.y, facing, 1.0 - exp(-6.0 * delta))
+
+
+func _choose_roam_target() -> void:
+	var chunk := get_parent() as Node3D
+	if not is_instance_valid(chunk) or not is_instance_valid(_world):
+		_roam_target = _home_position
+		_state_timer = 2.0
+		return
+
+	var origin := chunk.global_position
+	for attempt in range(8):
+		var angle := _rng.randf_range(0.0, TAU)
+		var radius := _rng.randf_range(4.0, 10.0)
+		var candidate_x := clampf(_home_position.x + cos(angle) * radius, 7.0, CHUNK_EDGE - 7.0)
+		var candidate_z := clampf(_home_position.z + sin(angle) * radius, 7.0, CHUNK_EDGE - 7.0)
+		var world_x := origin.x + candidate_x
+		var world_z := origin.z + candidate_z
+		var ground := float(_world.call("get_height", world_x, world_z))
+		if ground < -0.1 or ground > 32.0:
+			continue
+		var temperature := float(_world.call("get_temperature_celsius", world_x, ground, world_z))
+		if temperature < 7.0 or temperature > 31.0:
+			continue
+		var slope_x := absf(float(_world.call("get_height", world_x + 2.0, world_z)) - float(_world.call("get_height", world_x - 2.0, world_z)))
+		var slope_z := absf(float(_world.call("get_height", world_x, world_z + 2.0)) - float(_world.call("get_height", world_x, world_z - 2.0)))
+		if maxf(slope_x, slope_z) > 4.2:
+			continue
+		_roam_target = Vector3(candidate_x, ground, candidate_z)
+		_state_timer = _rng.randf_range(4.0, 8.0)
+		return
+
+	_roam_target = _home_position
+	_state_timer = _rng.randf_range(2.0, 4.0)
+
+
+func _clamp_local_position(value: Vector3) -> Vector3:
+	return Vector3(
+		clampf(value.x, 5.0, CHUNK_EDGE - 5.0),
+		value.y,
+		clampf(value.z, 5.0, CHUNK_EDGE - 5.0)
+	)
+
+
+func _update_ground_height(delta: float, chunk: Node3D) -> void:
+	var origin := chunk.global_position
+	var ground := float(_world.call("get_height", origin.x + position.x, origin.z + position.z))
+	position.y = lerpf(position.y, ground, clampf(delta * 8.0, 0.0, 1.0))
+
+
+func _build_visuals() -> void:
+	_body_root = Node3D.new()
+	_body_root.name = "ProceduralMossbackRig"
+	add_child(_body_root)
+
+	var hide_material := StandardMaterial3D.new()
+	hide_material.albedo_color = Color(0.34, 0.30, 0.20)
+	hide_material.roughness = 0.94
+	var back_material := StandardMaterial3D.new()
+	back_material.albedo_color = Color(0.21, 0.30, 0.19)
+	back_material.roughness = 0.98
+	var muzzle_material := StandardMaterial3D.new()
+	muzzle_material.albedo_color = Color(0.49, 0.40, 0.29)
+	muzzle_material.roughness = 0.9
+	var eye_material := StandardMaterial3D.new()
+	eye_material.albedo_color = Color(0.025, 0.02, 0.016)
+	eye_material.roughness = 0.35
+	var horn_material := StandardMaterial3D.new()
+	horn_material.albedo_color = Color(0.69, 0.61, 0.43)
+	horn_material.roughness = 0.74
+
+	var body_mesh := SphereMesh.new()
+	body_mesh.radius = 0.56
+	body_mesh.height = 1.05
+	body_mesh.radial_segments = 10
+	body_mesh.rings = 6
+	var body := MeshInstance3D.new()
+	body.name = "RoundedHerbivoreBody"
+	body.mesh = body_mesh
+	body.material_override = back_material
+	body.position = Vector3(0.0, 0.91, 0.10)
+	body.scale = Vector3(1.10, 0.78, 1.58)
+	_body_root.add_child(body)
+
+	var belly_mesh := SphereMesh.new()
+	belly_mesh.radius = 0.43
+	belly_mesh.height = 0.55
+	belly_mesh.radial_segments = 9
+	belly_mesh.rings = 5
+	var belly := MeshInstance3D.new()
+	belly.mesh = belly_mesh
+	belly.material_override = hide_material
+	belly.position = Vector3(0.0, 0.69, -0.02)
+	belly.scale = Vector3(0.92, 0.56, 1.25)
+	_body_root.add_child(belly)
+
+	_head_pivot = Node3D.new()
+	_head_pivot.name = "AnimatedHead"
+	_head_pivot.position = Vector3(0.0, 1.10, -0.60)
+	_body_root.add_child(_head_pivot)
+
+	var neck_mesh := CapsuleMesh.new()
+	neck_mesh.radius = 0.19
+	neck_mesh.height = 0.62
+	neck_mesh.radial_segments = 8
+	var neck := MeshInstance3D.new()
+	neck.mesh = neck_mesh
+	neck.material_override = hide_material
+	neck.position = Vector3(0.0, -0.02, -0.12)
+	neck.rotation.x = deg_to_rad(-48.0)
+	_head_pivot.add_child(neck)
+
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.29
+	head_mesh.height = 0.47
+	head_mesh.radial_segments = 9
+	head_mesh.rings = 5
+	var head := MeshInstance3D.new()
+	head.mesh = head_mesh
+	head.material_override = hide_material
+	head.position = Vector3(0.0, 0.13, -0.27)
+	head.scale = Vector3(0.92, 0.91, 1.12)
+	_head_pivot.add_child(head)
+
+	var muzzle_mesh := SphereMesh.new()
+	muzzle_mesh.radius = 0.16
+	muzzle_mesh.height = 0.20
+	muzzle_mesh.radial_segments = 8
+	muzzle_mesh.rings = 4
+	var muzzle := MeshInstance3D.new()
+	muzzle.mesh = muzzle_mesh
+	muzzle.material_override = muzzle_material
+	muzzle.position = Vector3(0.0, 0.04, -0.50)
+	muzzle.scale = Vector3(1.0, 0.74, 1.2)
+	_head_pivot.add_child(muzzle)
+
+	for side in [-1.0, 1.0]:
+		var ear_mesh := SphereMesh.new()
+		ear_mesh.radius = 0.105
+		ear_mesh.height = 0.11
+		ear_mesh.radial_segments = 7
+		ear_mesh.rings = 4
+		var ear := MeshInstance3D.new()
+		ear.mesh = ear_mesh
+		ear.material_override = back_material
+		ear.position = Vector3(side * 0.27, 0.31, -0.20)
+		ear.scale = Vector3(1.0, 0.48, 1.55)
+		_head_pivot.add_child(ear)
+
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.045
+		eye_mesh.height = 0.055
+		eye_mesh.radial_segments = 6
+		eye_mesh.rings = 3
+		var eye := MeshInstance3D.new()
+		eye.mesh = eye_mesh
+		eye.material_override = eye_material
+		eye.position = Vector3(side * 0.255, 0.19, -0.405)
+		_head_pivot.add_child(eye)
+
+		var horn_mesh := CylinderMesh.new()
+		horn_mesh.top_radius = 0.008
+		horn_mesh.bottom_radius = 0.055
+		horn_mesh.height = 0.25
+		horn_mesh.radial_segments = 6
+		var horn := MeshInstance3D.new()
+		horn.mesh = horn_mesh
+		horn.material_override = horn_material
+		horn.position = Vector3(side * 0.13, 0.36, -0.10)
+		horn.rotation.z = deg_to_rad(-side * 16.0)
+		_head_pivot.add_child(horn)
+
+	for side in [-1.0, 1.0]:
+		for front_back in [-1.0, 1.0]:
+			var leg_pivot := Node3D.new()
+			leg_pivot.name = "AnimatedLeg"
+			leg_pivot.position = Vector3(side * 0.34, 0.70, front_back * 0.48)
+			_body_root.add_child(leg_pivot)
+			var leg_mesh := CapsuleMesh.new()
+			leg_mesh.radius = 0.115
+			leg_mesh.height = 0.59
+			leg_mesh.radial_segments = 7
+			var leg := MeshInstance3D.new()
+			leg.mesh = leg_mesh
+			leg.material_override = hide_material
+			leg.position.y = -0.25
+			leg_pivot.add_child(leg)
+			var foot_mesh := SphereMesh.new()
+			foot_mesh.radius = 0.12
+			foot_mesh.height = 0.14
+			foot_mesh.radial_segments = 7
+			foot_mesh.rings = 4
+			var foot := MeshInstance3D.new()
+			foot.mesh = foot_mesh
+			foot.material_override = muzzle_material
+			foot.position = Vector3(0.0, -0.51, -0.025)
+			foot.scale = Vector3(1.0, 0.56, 1.25)
+			leg_pivot.add_child(foot)
+			_leg_pivots.append(leg_pivot)
+
+	_tail_pivot = Node3D.new()
+	_tail_pivot.name = "AnimatedTail"
+	_tail_pivot.position = Vector3(0.0, 1.02, 0.85)
+	_body_root.add_child(_tail_pivot)
+	var tail_mesh := CapsuleMesh.new()
+	tail_mesh.radius = 0.065
+	tail_mesh.height = 0.40
+	tail_mesh.radial_segments = 6
+	var tail := MeshInstance3D.new()
+	tail.mesh = tail_mesh
+	tail.material_override = hide_material
+	tail.position = Vector3(0.0, -0.02, 0.16)
+	tail.rotation.x = deg_to_rad(-42.0)
+	_tail_pivot.add_child(tail)
+
+	for visual in _body_root.find_children("*", "MeshInstance3D", true, false):
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _update_animation(delta: float) -> void:
+	if not is_instance_valid(_body_root):
+		return
+	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE
+	var gait_speed := 8.0 if _state == Behavior.FLEE else 3.8
+	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
+	_clock += delta * 0.0
+	var gait := sin(_clock * gait_speed + _gait_phase) * gait_strength if moving else 0.0
+	for index in range(_leg_pivots.size()):
+		var phase_offset := 0.0 if index == 0 or index == 3 else PI
+		_leg_pivots[index].rotation.x = gait * (1.0 if index < 2 else -1.0) + sin(_clock * gait_speed + _gait_phase + phase_offset) * 0.04
+	_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.24 if _state == Behavior.GRAZE else 0.0, clampf(delta * 4.0, 0.0, 1.0))
+	_tail_pivot.rotation.x = sin(_clock * 2.8 + _gait_phase) * 0.13
