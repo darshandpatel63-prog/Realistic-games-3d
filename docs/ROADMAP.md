@@ -40,9 +40,16 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Validate chunk seams, long-distance traversal, memory use, and Android frame time in Godot.
 
 ## Phase 04 — Living environment
-- Day/night cycle, cloud layers, wind, rain, storms, and temperature zones.
-- Procedural foliage variation, rocks, minerals, and resource nodes.
-- Ambient wildlife and environmental audio generated or authored without imported 3D models.
+- [x] Continuous day/night clock with animated sun direction, sky colours, ambient light, and fog.
+- [x] Deterministic-seed weather scheduler with clear, overcast, rain, and storm states.
+- [x] Moving code-shader cloud layer with weather-driven coverage and opacity.
+- [x] Player-following GPU rain emitter with a bounded 220-particle budget.
+- [x] In-game HUD clock and current weather status.
+- [ ] Weather-driven wind strength that also controls vegetation response and environmental effects.
+- [ ] Temperature zones and altitude/biome-aware climate behavior.
+- [ ] Procedural foliage variation, rocks, minerals, and collectible resource nodes across streamed chunks.
+- [ ] Ambient wildlife and environmental audio generated or authored without imported 3D models.
+- [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
 ## Phase 05 — Creatures and ecology
 - Code-generated creature body plans and procedural mesh assembly.
