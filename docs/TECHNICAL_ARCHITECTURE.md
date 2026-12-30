@@ -61,7 +61,10 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - The tree-crown shader uses shared wind-strength and direction uniforms, with a light gust variation; trunks remain stable to avoid excessive motion and vertex cost.
 - `WorldBuilder` uses a separate deterministic climate-noise seed to estimate regional temperature, altitude cooling, and temperature zones. The controller adds day/night and weather modifiers for the player's current HUD reading.
 - The HUD displays time, weather, approximate in-game temperature/climate zone, and normalized wind intensity. These are game-system values, not a real-world weather forecast.
-- Environmental audio, wildlife, and chunk-streamed resources are not claimed as complete yet.
+- `WorldBuilder` derives a stable per-chunk RNG seed from the world seed and integer chunk coordinate. Each 64m chunk attempts to place one to three iron ore, quartz, or rare lumen crystal nodes only on suitable, non-water, non-steep ground and outside protected start/anchor areas.
+- `WorldStreamer` creates the generated resource nodes as children of their owning terrain chunk, so nodes are freed with the chunk. Node meshes use primitive spheres/cylinders and code-authored materials; luminous crystals use emission.
+- `ResourceNode` joins the shared interactable group and can be collected using the existing E/Use interaction. `WorldBuilder` remembers collected deterministic node IDs for the current running session, preventing reappearance when a chunk reloads. This is not disk persistence: collected IDs and the player's resource pouch currently reset when the game process starts again.
+- The player tracks iron, quartz, and lumen totals in memory and the HUD shows the current pouch. Crafting, storage slots, save/load, and resource respawn timers remain future work.
 
 ## Rendering and performance
 
