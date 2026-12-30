@@ -1,0 +1,155 @@
+name: RIFTBOUND Manual Builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Choose which platform build to create
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - android
+          - windows
+          - linux
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK (debug)
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android export packages
+        shell: bash
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.1.0" \
+            "cmdline-tools;latest" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Set up Godot 4.8 and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Configure Godot Android SDK paths
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+
+      - name: Import project and check scripts
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug "Android" build/android/RIFTBOUND.apk
+          test -s build/android/RIFTBOUND.apk
+
+      - name: Upload Android APK (1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: riftbound-android-debug-apk
+          path: build/android/RIFTBOUND.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Windows x86_64 build
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.8 and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Import project and check scripts
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Windows executable
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-debug "Windows Desktop" build/windows/RIFTBOUND.exe
+          test -s build/windows/RIFTBOUND.exe
+          cd build/windows
+          zip -r ../RIFTBOUND-Windows-x86_64.zip .
+
+      - name: Upload Windows build (1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: riftbound-windows-x86_64
+          path: build/RIFTBOUND-Windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    name: Linux x86_64 build
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'linux' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.8 and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Import project and check scripts
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Linux executable
+        run: |
+          mkdir -p build/linux
+          godot --headless --path . --export-debug "Linux/X11" build/linux/RIFTBOUND.x86_64
+          test -s build/linux/RIFTBOUND.x86_64
+          chmod +x build/linux/RIFTBOUND.x86_64
+          cd build/linux
+          zip -r ../RIFTBOUND-Linux-x86_64.zip .
+
+      - name: Upload Linux build (1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: riftbound-linux-x86_64
+          path: build/RIFTBOUND-Linux-x86_64.zip
+          if-no-files-found: error
+          retention-days: 1
