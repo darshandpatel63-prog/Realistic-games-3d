@@ -14,6 +14,7 @@ var _prompt_label: Label
 var _message_label: Label
 var _environment_label: Label
 var _inventory_label: Label
+var _creature_label: Label
 var _message_timer := 0.0
 
 func _ready() -> void:
@@ -69,6 +70,14 @@ func _build_hud() -> void:
 	_inventory_label.add_theme_color_override("font_color", Color(0.70, 0.83, 0.78))
 	root.add_child(_inventory_label)
 
+	_creature_label = Label.new()
+	_creature_label.position = Vector2(29.0, 127.0)
+	_creature_label.size = Vector2(620.0, 24.0)
+	_creature_label.add_theme_font_size_override("font_size", 12)
+	_creature_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.68))
+	_creature_label.text = "FIELD NOTES  /  NO SPECIES RECORDED"
+	root.add_child(_creature_label)
+
 	var crosshair := Label.new()
 	crosshair.text = "+"
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -107,6 +116,12 @@ func _build_hud() -> void:
 func set_inventory_status(value: String) -> void:
 	if is_instance_valid(_inventory_label):
 		_inventory_label.text = value
+
+
+func set_creature_status(value: String) -> void:
+	if is_instance_valid(_creature_label):
+		_creature_label.text = value
+
 
 func set_environment_status(value: String) -> void:
 	if is_instance_valid(_environment_label):
