@@ -81,6 +81,49 @@ func notify_creature_observed(creature_name: String, newly_discovered: bool, tot
 			_hud.call("show_message", "%s  —  ALREADY IN FIELD NOTES" % creature_name.to_upper())
 
 
+func consume_resource(resource_kind: String, quantity: int = 1) -> bool:
+	var safe_quantity := maxi(quantity, 1)
+	var available := get_resource_count(resource_kind)
+	if available < safe_quantity:
+		return false
+	var remaining := available - safe_quantity
+	if remaining > 0:
+		_resource_inventory[resource_kind] = remaining
+	else:
+		_resource_inventory.erase(resource_kind)
+	if is_instance_valid(_hud):
+		_hud.call("set_inventory_status", _format_resource_inventory())
+	return true
+
+
+func notify_creature_bond_progress(creature_name: String, progress: int, required: int) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s TRUST  /  %d OF %d LUMEN OFFERINGS" % [
+			creature_name.to_upper(),
+			progress,
+			required
+		])
+
+
+func notify_creature_bond_need(creature_name: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s NEEDS 1 LUMEN CRYSTAL TO BUILD TRUST" % creature_name.to_upper())
+
+
+func notify_creature_bonded(creature_name: String, total_bonded: int) -> void:
+	if is_instance_valid(_hud):
+		_hud.call(
+			"set_creature_status",
+			"FIELD NOTES  /  BONDED COMPANIONS %d  |  %s" % [total_bonded, creature_name.to_upper()]
+		)
+		_hud.call("show_message", "%s TRUSTED YOU  /  COMPANION BONDED" % creature_name.to_upper())
+
+
+func notify_companion_ready(creature_name: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s IS ALREADY YOUR COMPANION" % creature_name.to_upper())
+
+
 func get_resource_count(resource_kind: String) -> int:
 	return int(_resource_inventory.get(resource_kind, 0))
 
