@@ -1,6 +1,7 @@
 extends Node3D
 
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
+const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 
 @export var world_size: float = 260.0
 @export_range(33, 193, 8) var grid_resolution: int = 129
@@ -10,13 +11,26 @@ const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 var _height_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _ridge_noise: FastNoiseLite
+var _world_streamer: Node3D
 
 func build_world() -> void:
 	_configure_noise()
-	_create_terrain()
 	_create_water()
 	_create_forest()
 	_create_rocks()
+	_world_streamer = WorldStreamerScript.new()
+	_world_streamer.name = "StreamingTerrain"
+	add_child(_world_streamer)
+	_world_streamer.call("setup", self)
+
+func set_streaming_target(target: Node3D) -> void:
+	if is_instance_valid(_world_streamer):
+		_world_streamer.call("set_target", target)
+
+func get_loaded_chunk_count() -> int:
+	if is_instance_valid(_world_streamer):
+		return int(_world_streamer.call("get_loaded_chunk_count"))
+	return 0
 
 func _configure_noise() -> void:
 	_height_noise = FastNoiseLite.new()
@@ -123,14 +137,20 @@ func _create_terrain() -> void:
 	static_body.add_child(collision_node)
 	add_child(static_body)
 
-func _terrain_color(height: float, normal: Vector3) -> Color:
+func _terrain_color(height: float, normal: Vector3, world_x: float = 0.0, world_z: float = 0.0) -> Color:
 	var grass := Color(0.19, 0.32, 0.19)
 	var dry_grass := Color(0.39, 0.38, 0.24)
 	var sand := Color(0.48, 0.41, 0.30)
 	var rock := Color(0.36, 0.39, 0.39)
 	var high_stone := Color(0.63, 0.66, 0.64)
+	var wetland := Color(0.16, 0.29, 0.25)
+	var alpine_grass := Color(0.34, 0.39, 0.34)
 
-	var color := grass.lerp(dry_grass, clampf((height + 1.0) / 19.0, 0.0, 0.72))
+	var moisture := (_detail_noise.get_noise_2d(world_x * 0.72 + 190.0, world_z * 0.72 - 80.0) + 1.0) * 0.5
+	var temperature := (_ridge_noise.get_noise_2d(world_x * 0.42 - 310.0, world_z * 0.42 + 120.0) + 1.0) * 0.5
+	var color := grass.lerp(dry_grass, clampf((1.0 - moisture) * 0.72, 0.0, 0.72))
+	color = color.lerp(wetland, clampf((moisture - 0.66) * 1.8, 0.0, 0.62))
+	color = color.lerp(alpine_grass, clampf((0.42 - temperature) * 0.9, 0.0, 0.48))
 	var shoreline_weight := 1.0 - clampf(absf(height + 3.8) / 2.3, 0.0, 1.0)
 	color = color.lerp(sand, shoreline_weight * 0.88)
 	if height > 13.0:
@@ -141,7 +161,7 @@ func _terrain_color(height: float, normal: Vector3) -> Color:
 
 func _create_water() -> void:
 	var water_mesh := PlaneMesh.new()
-	water_mesh.size = Vector2(world_size, world_size)
+	water_mesh.size = Vector2(1024.0, 1024.0)
 	var water_material := StandardMaterial3D.new()
 	water_material.albedo_color = Color(0.07, 0.24, 0.31, 0.76)
 	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
