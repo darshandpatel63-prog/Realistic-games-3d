@@ -15,10 +15,15 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Tune initial frame-time and memory budgets.
 
 ## Phase 02 — Character feel and world quality
-- Better acceleration, braking, slope handling, step response, camera collision, and movement feedback.
-- Procedural walk/run/idle animation with a code-generated rig.
-- Better ground materials, shoreline transitions, wind response, and terrain detail.
-- Accessibility options, sensitivity controls, and input remapping.
+- [x] Tuned acceleration and braking with air control and coyote-time jumping.
+- [x] Grounded movement settings for consistent slope handling and floor snapping.
+- [x] Third-person camera collision recovery with smoothly eased camera placement.
+- [x] Code-generated explorer rig with torso, head, arm, leg, and boot geometry.
+- [x] Procedural idle, walk, run, and airborne limb animation.
+- [x] Sprint feedback with subtle dynamic field-of-view response.
+- [x] Shoreline ground-colour transition and code-shader foliage wind response.
+- [x] Runtime look-sensitivity controls on desktop and Android.
+- [ ] Step-up handling, input remapping, invert-Y settings UI, and physical-device validation.
 
 ## Phase 03 — Streaming open world
 - Deterministic terrain chunks and asynchronous generation.
