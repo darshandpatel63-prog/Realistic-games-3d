@@ -73,15 +73,16 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - `WildlifeBird` uses a low-poly code-generated body and animated wings, flies in a small orbit around its generated habitat point, and requests occasional spatial chirps through the environment controller. The first wildlife slice is ambient songbirds only: no capture, damage, flock AI, or predator/prey simulation yet.
 
 
-## Creature ecology first slice
-- `WorldBuilder` creates deterministic Mossback spawn candidates per 64m chunk using the world seed and local moisture, temperature, height, slope, and protected-area filters. Creature IDs and placement remain stable when chunks unload and reload.
-- `WorldStreamer` owns each creature under its terrain chunk, so the creature is freed with that chunk. A late-bound player target is assigned to creatures already present in the initial chunk after the player is created.
-- `CreatureAgent` assembles a low-poly quadruped from primitive meshes in code. The current rig animates its head, tail, and four legs procedurally; it uses no imported model, skeleton asset, or external animation.
-- The first behavior loop has graze/idle, bounded habitat roaming, and a close-player flee response. Roaming candidates are rechecked against terrain height, slope, and the species' temperature range. This slice uses lightweight direct steering rather than NavigationServer pathfinding or physical creature collision.
-- Players can observe a Mossback through the existing interaction system. The world session records the species once and the HUD shows a small Field Notes count/name line. Discovery is currently session-only and is not saved to disk.
-- Mossback advertises a 16m observation range while its default alert/flee radius is 14m. The player controller uses optional per-object interaction ranges, preserving the existing 4.6m default for resources and other interactables.
-- `tests/creature_ecology_smoke.gd` is a headless SceneTree smoke test for deterministic spawn placement, protected clearings, stable IDs, interaction range, observation uniqueness, and flee-state entry. Run it with `godot --headless --path . --script res://tests/creature_ecology_smoke.gd`; execution in Godot 4.8 is still required before runtime acceptance.
-- This is a foundation, not the complete ecology feature: no capture/taming, bonding, training, herd/social simulation, feeding, hunting, predator/prey loop, or persistent creature ownership is implemented yet.
+## Creature ecology first slices
+- `WorldBuilder` selects Mossback lowland or Ridgehorn highland herbivores deterministically from the world seed, chunk climate, and elevation. Mossbacks prefer temperate, moist lowlands; Ridgehorns prefer cooler, higher, rockier slopes. Each candidate is checked against the species' height, temperature, moisture, slope, and protected-area constraints.
+- Suitable chunks can spawn a same-species pair. Their stable IDs include chunk coordinates, species, and group index; paired spawn points are clustered so the creatures can react socially without requiring cross-chunk state.
+- `WorldStreamer` owns each creature under its terrain chunk, so unload frees the agents. Each populated chunk owns one lightweight `CreatureHerd` coordinator. Existing initial-chunk creatures receive the player target after player creation, and new chunks receive it during streaming.
+- `CreatureAgent` builds two distinct low-poly quadruped body plans entirely from primitive meshes. Mossback is a compact, broad herbivore; Ridgehorn has longer legs, a taller neck, a lighter highland coat, and longer swept horns. Both animate their head, tail, and four legs procedurally without imported models, rigs, or animation assets.
+- Each species has separate habitat ranges, observation distance, alert radius, roam speed, and flee speed. The current movement uses bounded direct steering, not NavigationServer pathfinding or physical creature collision.
+- The chunk-local `CreatureHerd` receives a first-alert event and forwards it to valid members within 26m. Nearby animals flee from the same threat position. Members unregister when they leave the scene tree, preventing stale group entries during chunk unload.
+- Players can observe either species through the existing interaction system. Per-object observation ranges preserve the existing 4.6m resource interaction default; Field Notes tracks each discovered species once per world session and is not yet saved to disk.
+- `tests/creature_ecology_smoke.gd` is a headless SceneTree test source for deterministic species spawns, habitat bounds, group size/spacing, interaction ranges, distinct Field Notes records, and herd alarm propagation. It is included for a Godot 4.8-capable validation host; no installation or terminal action is expected from the project owner, and no runtime pass is claimed here.
+- Still out of scope: feeding, harvestable grazing resources, predator/prey simulation, hunting, capture/taming, bonding, training, creature ownership persistence, and advanced navigation.
 
 
 ## Rendering and performance
