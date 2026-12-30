@@ -3,6 +3,7 @@ extends Node3D
 var _plot_id := ""
 var _world_source: Node
 var _soil_visual: MeshInstance3D
+var _soil_material: StandardMaterial3D
 var _crop_visual: Node3D
 var _refresh_clock := 0.0
 
@@ -30,7 +31,7 @@ func get_interaction_label() -> String:
 		return "Water the planted crop"
 	var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
 	if remaining > 0:
-		return "Crop growing  /  %d sec remaining" % remaining
+		return "Crop growing  /  Optional compost  /  %d sec" % remaining
 	return "Harvest fresh vegetables"
 
 
@@ -51,11 +52,16 @@ func interact(actor: Node) -> void:
 	else:
 		var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
 		if remaining > 0:
-			_show(actor, "CROP GROWING  /  %d SEC REMAINING" % remaining)
-		elif bool(_world_source.call("harvest_farm_crop", _plot_id)):
-			if actor.has_method("harvest_crop"):
-				actor.call("harvest_crop")
-			_show(actor, "HARVEST COMPLETE  /  2 VEGETABLES + 1 SEED")
+			if actor.has_method("apply_compost_to_crop") and bool(actor.call("apply_compost_to_crop", _plot_id, _world_source)):
+				_refresh_visual()
+				return
+			_show(actor, "CROP GROWING  /  %d SEC REMAINING  /  OPTIONAL COMPOST" % remaining)
+		else:
+			var harvest_quantity := int(_world_source.call("harvest_farm_crop", _plot_id))
+			if harvest_quantity > 0:
+				if actor.has_method("harvest_crop"):
+					actor.call("harvest_crop", harvest_quantity)
+				_show(actor, "HARVEST COMPLETE  /  %d VEGETABLES + 1 SEED + PLANT SCRAPS" % harvest_quantity)
 
 
 func _get_record() -> Dictionary:
@@ -75,10 +81,10 @@ func _build_visual() -> void:
 	_soil_visual = MeshInstance3D.new()
 	_soil_visual.name = "GeneratedFarmSoil"
 	_soil_visual.mesh = soil
-	var soil_material := StandardMaterial3D.new()
-	soil_material.albedo_color = Color(0.22, 0.14, 0.075)
-	soil_material.roughness = 1.0
-	_soil_visual.material_override = soil_material
+	_soil_material = StandardMaterial3D.new()
+	_soil_material.albedo_color = Color(0.22, 0.14, 0.075)
+	_soil_material.roughness = 1.0
+	_soil_visual.material_override = _soil_material
 	add_child(_soil_visual)
 	var furrow_material := StandardMaterial3D.new()
 	furrow_material.albedo_color = Color(0.34, 0.23, 0.12)
@@ -98,6 +104,9 @@ func _build_visual() -> void:
 func _refresh_visual() -> void:
 	for child in _crop_visual.get_children():
 		child.queue_free()
+	var fertility := int(_world_source.call("get_farm_soil_fertility", _plot_id)) if is_instance_valid(_world_source) and _world_source.has_method("get_farm_soil_fertility") else 0
+	if is_instance_valid(_soil_material):
+		_soil_material.albedo_color = Color(0.22, 0.14, 0.075).lerp(Color(0.12, 0.22, 0.09), float(fertility) / 2.0)
 	var record := _get_record()
 	if record.is_empty():
 		return

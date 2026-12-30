@@ -188,3 +188,12 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Harvest two servings of fruit per interaction and regrow after seven minutes using persistent renewable-source cooldowns.
 - [x] Add fruit to saved inventory and survival nutrition; keep it in the plant-food priority path.
 - [ ] Validate seasonal visuals, harvest cooldown and chunk reload in Godot 4.8 on Android.
+
+
+## Phase — Compost and soil fertility
+- [x] Return plant scraps from vegetable and fruit harvests.
+- [x] Add a code-generated compost bin that converts three plant scraps into one compost.
+- [x] Allow compost to be applied optionally during crop growth, with a two-rank fertility cap.
+- [x] Increase harvest yield from two to up to four vegetables using soil fertility.
+- [x] Persist soil fertility per starter plot; fertility declines by one after each harvest.
+- [ ] Validate compost crafting, soil visuals, save/load, and yield balance in Godot 4.8 on Android.

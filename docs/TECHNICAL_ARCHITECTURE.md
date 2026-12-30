@@ -191,3 +191,10 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - `WorldStreamer` owns the fruit-tree actors under their terrain chunk. Trees, trunks, canopies, branches, and fruit meshes are generated in GDScript; no external models are required.
 - Regional temperature selects Red Apple, Wild Plum, or Golden Citrus. Harvest grants two generic orchard-fruit servings; one stable renewable-source ID uses the shared seven-minute cooldown store and is persisted with world state.
 - Orchard fruit restores hunger and is prioritised with vegetables and berries before ration or fish. Hunting and meat remain optional.
+
+
+## Compost and soil fertility
+- Vegetable and orchard harvests add one plant-scrap item. A code-generated starter compost bin converts three scraps into one compost item.
+- Compost can be applied to a watered crop before maturity. Each starter plot has a saved soil-fertility rank from 0 to 2; each compost application adds one rank.
+- Mature crop yield is two vegetables plus its current fertility rank. After harvest, fertility decreases by one rather than resetting completely. This keeps compost optional and gives a modest, bounded benefit.
+- Player inventory persists plant scraps and compost; WorldBuilder persists plot fertility separately from active crop growth records. Old saves default both new inventory counts and all fertility ranks to zero.

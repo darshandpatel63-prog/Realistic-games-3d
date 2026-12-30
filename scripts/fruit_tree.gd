@@ -55,6 +55,8 @@ func interact(actor: Node) -> void:
 		return
 	if actor.has_method("notify_resource_collected"):
 		actor.call("notify_resource_collected", "orchard_fruit", fruit_label, amount)
+	if actor.has_method("notify_resource_collected"):
+		actor.call("notify_resource_collected", "plant_scraps", "Plant Scraps", 1)
 	if actor.has_method("notify_farm_message"):
 		actor.call("notify_farm_message", "%s HARVESTED  /  +%d FRUIT" % [fruit_label.to_upper(), amount])
 	_update_fruit_visibility()

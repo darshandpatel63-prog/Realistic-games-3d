@@ -125,7 +125,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit", "plant_scraps", "compost"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water", "crop_seed"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -533,9 +533,36 @@ func water_crop() -> bool:
 	return true
 
 
-func harvest_crop() -> void:
-	notify_resource_collected("farm_food", "Fresh Vegetables", 2)
+func harvest_crop(food_quantity: int = 2) -> void:
+	notify_resource_collected("farm_food", "Fresh Vegetables", clampi(food_quantity, 2, 4))
 	notify_resource_collected("crop_seed", "Crop Seeds", 1)
+	notify_resource_collected("plant_scraps", "Plant Scraps", 1)
+
+
+func make_compost() -> bool:
+	if get_resource_count("plant_scraps") < 3:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "COMPOST BIN NEEDS 3 PLANT SCRAPS")
+		return false
+	if not consume_resource("plant_scraps", 3):
+		return false
+	notify_resource_collected("compost", "Compost", 1)
+	notify_farm_message("COMPOST READY  /  USE IT ON A GROWING CROP")
+	return true
+
+
+func apply_compost_to_crop(plot_id: String, world_source: Node) -> bool:
+	if get_resource_count("compost") < 1:
+		return false
+	if not is_instance_valid(world_source) or not world_source.has_method("apply_farm_compost"):
+		return false
+	if not bool(world_source.call("apply_farm_compost", plot_id)):
+		return false
+	if not consume_resource("compost", 1):
+		return false
+	var fertility := int(world_source.call("get_farm_soil_fertility", plot_id)) if world_source.has_method("get_farm_soil_fertility") else 1
+	notify_farm_message("COMPOST APPLIED  /  SOIL FERTILITY %d OF 2" % fertility)
+	return true
 
 
 func notify_farm_message(message: String) -> void:
@@ -639,9 +666,11 @@ func _format_resource_inventory() -> String:
 		"clean_water": "WATER",
 		"crop_seed": "SEEDS",
 		"farm_food": "VEGETABLES",
-		"orchard_fruit": "FRUIT"
+		"orchard_fruit": "FRUIT",
+		"plant_scraps": "PLANT SCRAPS",
+		"compost": "COMPOST"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit", "plant_scraps", "compost"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

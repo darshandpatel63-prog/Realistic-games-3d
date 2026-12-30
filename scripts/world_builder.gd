@@ -5,6 +5,7 @@ const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
 const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
 const FarmPlotScript = preload("res://scripts/farm_plot.gd")
+const CompostBinScript = preload("res://scripts/compost_bin.gd")
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -24,6 +25,7 @@ var _collected_resource_ids: Dictionary = {}
 var _resource_mining_hits: Dictionary = {}
 var _renewable_resource_ready_at: Dictionary = {}
 var _farm_crop_records: Dictionary = {}
+var _farm_soil_fertility: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
@@ -39,6 +41,7 @@ func build_world() -> void:
 	_create_tool_workbench()
 	_create_cooking_campfire()
 	_create_starter_farm()
+	_create_compost_bin()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -847,6 +850,7 @@ func get_persistent_state() -> Dictionary:
 		"resource_mining_progress": mining_records,
 		"renewable_resource_cooldowns": renewable_records,
 		"farm_crop_records": _farm_crop_records.duplicate(true),
+		"farm_soil_fertility": _farm_soil_fertility.duplicate(true),
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
 		"transported_creatures": transported_records
@@ -903,6 +907,16 @@ func load_persistent_state(state: Dictionary) -> bool:
 				var watered_at := int(crop_value.get("watered_at_unix", 0))
 				if planted_at > 0 and planted_at <= now_unix and watered_at >= 0 and watered_at <= now_unix:
 					_farm_crop_records[plot_id] = {"planted_at_unix": planted_at, "watered_at_unix": watered_at}
+
+	_farm_soil_fertility.clear()
+	var soil_value = state.get("farm_soil_fertility", {})
+	if soil_value is Dictionary:
+		for plot_id_value in soil_value:
+			var plot_id := str(plot_id_value)
+			if plot_id in ["starter_plot_1", "starter_plot_2", "starter_plot_3"]:
+				var fertility := clampi(int(soil_value[plot_id_value]), 0, 2)
+				if fertility > 0:
+					_farm_soil_fertility[plot_id] = fertility
 
 	_discovered_creatures.clear()
 	var discovered_value = state.get("discovered_creatures", [])
@@ -1365,6 +1379,35 @@ func _create_starter_farm() -> void:
 		add_child(plot)
 
 
+func _create_compost_bin() -> void:
+	var compost_bin := CompostBinScript.new()
+	compost_bin.name = "FrontierCompostBin"
+	compost_bin.position = Vector3(-14.0, get_height(-14.0, -10.5), -10.5)
+	add_child(compost_bin)
+
+
+func get_farm_soil_fertility(plot_id: String) -> int:
+	return clampi(int(_farm_soil_fertility.get(plot_id, 0)), 0, 2)
+
+
+func can_apply_farm_compost(plot_id: String) -> bool:
+	if plot_id not in ["starter_plot_1", "starter_plot_2", "starter_plot_3"]:
+		return false
+	if not _farm_crop_records.has(plot_id) or get_farm_soil_fertility(plot_id) >= 2:
+		return false
+	var record: Dictionary = _farm_crop_records[plot_id]
+	var watered_at := int(record.get("watered_at_unix", 0))
+	var now_unix := int(Time.get_unix_time_from_system())
+	return watered_at > 0 and now_unix < watered_at + 240
+
+
+func apply_farm_compost(plot_id: String) -> bool:
+	if not can_apply_farm_compost(plot_id):
+		return false
+	_farm_soil_fertility[plot_id] = get_farm_soil_fertility(plot_id) + 1
+	return true
+
+
 func get_farm_crop_record(plot_id: String) -> Dictionary:
 	return (_farm_crop_records.get(plot_id, {}) as Dictionary).duplicate(true)
 
@@ -1387,15 +1430,17 @@ func water_farm_crop(plot_id: String) -> bool:
 	return true
 
 
-func harvest_farm_crop(plot_id: String) -> bool:
+func harvest_farm_crop(plot_id: String) -> int:
 	if not _farm_crop_records.has(plot_id):
-		return false
+		return 0
 	var record: Dictionary = _farm_crop_records[plot_id]
 	var watered_at := int(record.get("watered_at_unix", 0))
 	if watered_at <= 0 or int(Time.get_unix_time_from_system()) < watered_at + 240:
-		return false
+		return 0
+	var harvest_quantity := 2 + get_farm_soil_fertility(plot_id)
+	_farm_soil_fertility[plot_id] = maxi(get_farm_soil_fertility(plot_id) - 1, 0)
 	_farm_crop_records.erase(plot_id)
-	return true
+	return harvest_quantity
 
 
 func _create_water() -> void:
