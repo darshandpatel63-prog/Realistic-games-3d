@@ -148,7 +148,7 @@ func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
 	if not _world_source.has_method("get_chunk_resource_spawns"):
 		return
 
-	var spawns: Array = _world_source.call("get_chunk_resource_spawns", coordinate)
+	var spawns: Array = _world_source.call("get_chunk_resource_spawns", coordinate, chunk_size)
 	for spawn in spawns:
 		if not spawn is Dictionary:
 			continue
