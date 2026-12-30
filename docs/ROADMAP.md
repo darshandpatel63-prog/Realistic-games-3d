@@ -70,7 +70,10 @@ The game is developed as one repository and one coherent project. Each milestone
 - Code-generated Shadeprowler patrol, local prey lookup, bounded chase, timed bite attacks, and rest behaviour. The predator only hunts herbivores in its owning chunk.
 - Herbivore health, predator damage response, flee reaction when wounded, and removal from the active scene after three standard bites.
 - Per-species observation range, observe interaction, and session-only Field Notes discovery records.
-- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
+- Lumen-based taming: Mossbacks bond after two Lumen Crystal offerings; Ridgehorns need three. Each offering briefly calms a partially bonded wild creature, giving the player a short window to approach again.
+- Bonded companions receive a small generated glowing sigil, follow the player within their owning terrain chunk, ignore normal herd/predator targeting, and are restored as bonded when that chunk is streamed again during the same game session.
+- Player inventory now supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. Bonded-creature records are held by WorldBuilder for the current run only.
+- Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
 ### Remaining work
 - [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
@@ -78,7 +81,9 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Validate interaction and flee behavior on a physical Android device.
 - [x] Add deterministic species-matched edible grass/alpine-moss patches, bounded foraging search, consumption, and timed regrowth.
 - [x] Add rare local Shadeprowler predators, herbivore targeting, timed attacks, prey damage/fleeing, and defeat handling.
-- [ ] Add capture/taming, bonding, training, and persistent creature records.
+- [x] Add Lumen Crystal-based trust/taming for Mossback (2 offerings) and Ridgehorn (3 offerings), short calm windows, generated bond sigil, and within-chunk companion follow.
+- [x] Restore bonded status from stable creature IDs when a terrain chunk is recreated in the same game session; bonded companions are not predator prey.
+- [ ] Add non-lethal capture/transport tools, companion commands (stay/follow), training, cross-chunk companion travel, and persistent save data across app restarts.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting
