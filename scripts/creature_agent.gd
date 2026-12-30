@@ -2,8 +2,6 @@ extends Node3D
 
 enum Behavior { GRAZE, ROAM, FLEE }
 
-const SPECIES_ID := "mossback"
-const SPECIES_NAME := "Mossback"
 const CHUNK_EDGE := 64.0
 
 @export_range(5.0, 30.0, 1.0) var alert_radius: float = 14.0
