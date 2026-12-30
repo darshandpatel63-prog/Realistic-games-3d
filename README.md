@@ -1,1 +1,61 @@
-# Realistic-games-3d
+# RIFTBOUND: Infinite Worlds
+
+A code-first, semi-realistic 3D open-world universe built in one repository. The long-term vision combines wilderness survival, evolving civilizations, creature discovery, dimensional anomalies, spacecraft engineering, and multi-planet exploration.
+
+## Project decisions
+
+- **Engine:** Godot 4.8 stable.
+- **Initial platforms:** Android and desktop PC.
+- **Rendering:** Godot Mobile renderer, with performance budgets designed for mobile first.
+- **Visual direction:** grounded, premium semi-realistic 3D. The target is believable shapes, materials, lighting, atmosphere, and responsive movement—not an unrealistic promise of photorealism.
+- **Asset policy:** no downloaded or imported 3D models. Terrain, vegetation, rocks, structures, characters, props, and effects are created from code-generated meshes, primitive geometry, materials, and shaders. Generated assets may be cached later for performance, but their source remains in this repository.
+- **Repository policy:** this repository is the single source of truth for the game.
+
+## First playable foundation
+
+The first vertical slice is a small frontier region containing:
+
+- Procedural height-field terrain with vertex-colour material blending.
+- Instanced code-generated trees and rocks.
+- A generated sky, directional sunlight, fog, and water.
+- A third-person player controller with keyboard/mouse input.
+- Mobile touch movement and action controls.
+- A code-generated Rift Anchor that can be activated in-world.
+- A lightweight HUD showing the current objective and interaction prompt.
+
+This is a foundation, not a claim that the full multi-planet game is already complete.
+
+## Run the project
+
+1. Install the **standard (non-.NET) Godot 4.8 stable editor**.
+2. Clone or download this repository.
+3. Open the repository folder in Godot using **Import** and select `project.godot`.
+4. Press **F6/F5** or the editor's Run Project button.
+
+### Controls
+
+| Action | Desktop |
+|---|---|
+| Move | W / A / S / D |
+| Look | Mouse (click the game to capture; Esc releases) |
+| Sprint | Shift |
+| Jump | Space |
+| Interact | E |
+
+On Android, use the on-screen virtual joystick, Jump, Run, and Use controls. Drag on the right side of the screen to look around.
+
+## Development principles
+
+1. Build one playable vertical slice at a time.
+2. Profile on a real Android device before increasing world density or visual effects.
+3. Prefer procedural instancing and chunk streaming over thousands of separate nodes.
+4. Keep gameplay deterministic where possible and keep random seeds reproducible.
+5. Add Rust/C++ native extensions only when profiling proves GDScript is a bottleneck.
+6. Use Kotlin only for Android platform integration where Godot APIs are insufficient. C# is an optional future gameplay/tooling route, not a second parallel gameplay stack. Avoid adding languages without a measured reason.
+7. Do not add paid APIs, remote asset dependencies, or mandatory online services to the offline single-player foundation.
+
+## Status
+
+**Prototype stage — Phase 01 / first playable frontier slice.**
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
