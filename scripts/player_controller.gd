@@ -69,6 +69,18 @@ func notify_resource_collected(resource_kind: String, display_name: String, quan
 		)
 
 
+func notify_creature_observed(creature_name: String, newly_discovered: bool, total_records: int) -> void:
+	if is_instance_valid(_hud):
+		_hud.call(
+			"set_creature_status",
+			"FIELD NOTES  /  %d SPECIES  |  %s" % [total_records, creature_name.to_upper()]
+		)
+		if newly_discovered:
+			_hud.call("show_message", "NEW FIELD RECORD  —  %s" % creature_name.to_upper())
+		else:
+			_hud.call("show_message", "%s  —  ALREADY IN FIELD NOTES" % creature_name.to_upper())
+
+
 func get_resource_count(resource_kind: String) -> int:
 	return int(_resource_inventory.get(resource_kind, 0))
 
