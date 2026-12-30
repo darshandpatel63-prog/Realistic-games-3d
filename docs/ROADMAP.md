@@ -45,8 +45,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Moving code-shader cloud layer with weather-driven coverage and opacity.
 - [x] Player-following GPU rain emitter with a bounded 220-particle budget.
 - [x] In-game HUD clock and current weather status.
-- [ ] Weather-driven wind strength that also controls vegetation response and environmental effects.
-- [ ] Temperature zones and altitude/biome-aware climate behavior.
+- [x] Weather-driven wind strength updates rain direction and procedural tree-crown sway.
+- [x] Deterministic regional climate noise, altitude cooling, day/night and weather temperature modifiers, and Frost/Cold/Temperate/Warm/Hot zones.
 - [ ] Procedural foliage variation, rocks, minerals, and collectible resource nodes across streamed chunks.
 - [ ] Ambient wildlife and environmental audio generated or authored without imported 3D models.
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
