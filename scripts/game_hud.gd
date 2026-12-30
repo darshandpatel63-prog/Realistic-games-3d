@@ -13,6 +13,7 @@ var _objective_label: Label
 var _prompt_label: Label
 var _message_label: Label
 var _environment_label: Label
+var _inventory_label: Label
 var _message_timer := 0.0
 
 func _ready() -> void:
@@ -61,6 +62,13 @@ func _build_hud() -> void:
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_objective_label)
 
+	_inventory_label = Label.new()
+	_inventory_label.position = Vector2(29.0, 101.0)
+	_inventory_label.size = Vector2(620.0, 28.0)
+	_inventory_label.add_theme_font_size_override("font_size", 13)
+	_inventory_label.add_theme_color_override("font_color", Color(0.70, 0.83, 0.78))
+	root.add_child(_inventory_label)
+
 	var crosshair := Label.new()
 	crosshair.text = "+"
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -95,6 +103,10 @@ func _build_hud() -> void:
 	_message_label.add_theme_color_override("font_color", Color(0.74, 0.92, 0.94))
 	_message_label.visible = false
 	root.add_child(_message_label)
+
+func set_inventory_status(value: String) -> void:
+	if is_instance_valid(_inventory_label):
+		_inventory_label.text = value
 
 func set_environment_status(value: String) -> void:
 	if is_instance_valid(_environment_label):
