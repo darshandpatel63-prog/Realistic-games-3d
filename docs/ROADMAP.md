@@ -1,0 +1,91 @@
+# RIFTBOUND — Production Roadmap
+
+The game is developed as one repository and one coherent project. Each milestone must end with a runnable build, a focused test pass, and a short technical review before the next feature expands scope.
+
+## Phase 01 — Playable frontier foundation
+- [x] Godot project and main scene.
+- [x] Procedural height-field terrain and terrain collision.
+- [x] Code-generated vegetation and rocks using MultiMesh instancing.
+- [x] Sky, sunlight, atmospheric fog, and water plane.
+- [x] Third-person player capsule controller and camera.
+- [x] Desktop input and Android touch controls.
+- [x] Interactable Rift Anchor and objective HUD.
+- [ ] Run in Godot 4.8 editor and validate on a physical Android device.
+- [ ] Tune initial frame-time and memory budgets.
+
+## Phase 02 — Character feel and world quality
+- Better acceleration, braking, slope handling, step response, camera collision, and movement feedback.
+- Procedural walk/run/idle animation with a code-generated rig.
+- Better ground materials, shoreline transitions, wind response, and terrain detail.
+- Accessibility options, sensitivity controls, and input remapping.
+
+## Phase 03 — Streaming open world
+- Deterministic terrain chunks and asynchronous generation.
+- Distance-based level of detail and visibility culling.
+- Biome masks, rivers, lakes, coastlines, caves, and traversable mountain passes.
+- Saveable world seeds and player changes.
+
+## Phase 04 — Living environment
+- Day/night cycle, cloud layers, wind, rain, storms, and temperature zones.
+- Procedural foliage variation, rocks, minerals, and resource nodes.
+- Ambient wildlife and environmental audio generated or authored without imported 3D models.
+
+## Phase 05 — Creatures and ecology
+- Code-generated creature body plans and procedural mesh assembly.
+- Lightweight skeletal/procedural animation.
+- Creature behavior, sensing, fleeing, hunting, social behavior, and habitats.
+- Discovery, capture/taming, bonding, training, and creature records.
+
+## Phase 06 — Survival and crafting
+- Health, stamina, food, hydration, temperature, and equipment.
+- Gathering, mining, fishing, cooking, farming, crafting, and inventory.
+- Reproducible recipes and balanced resource loops.
+
+## Phase 07 — Building and civilization
+- Modular code-generated building pieces and snap placement.
+- Player bases, utilities, storage, production, and defensive systems.
+- NPC schedules, needs, jobs, trading, settlements, and reputation.
+- Civilization growth driven by player choices and world simulation.
+
+## Phase 08 — Vehicles and engineering
+- Ground vehicles, boats, aircraft, and physics-based handling.
+- Modular vehicle assembly, repair, energy, fuel, and cargo.
+- Engineering progression and blueprints.
+
+## Phase 09 — Spacecraft and planet travel
+- Buildable spacecraft with modular engines, hulls, tanks, life support, and navigation.
+- Launch sequence, orbit/space travel, landing, and emergency procedures.
+- Resource and environmental constraints between planets.
+
+## Phase 10 — Planets and dimensions
+- Planet-scale procedural region generation and distinct biomes.
+- Local gravity, atmosphere, temperature, and environmental hazards.
+- Rift gates, shifting dimensions, floating landmasses, and controlled gravity anomalies.
+
+## Phase 11 — Story, missions, and combat
+- Main narrative, side missions, discoveries, faction relationships, and mysteries.
+- Non-lethal and combat tools, enemy behavior, boss encounters, and reward balance.
+- Optional arena, time-trial, and challenge events.
+
+## Phase 12 — Multiplayer architecture
+- Server-authoritative networking design and abuse-resistant validation.
+- Optional co-op exploration and shared building.
+- Separate competitive modes such as team deathmatch and battle royale only after core movement and combat are stable.
+- No mandatory online dependency for the base single-player game.
+
+## Phase 13 — Optimization and platform readiness
+- Android device tiers, adaptive resolution, LOD, batching, and memory budgets.
+- PC graphics settings and input profiles.
+- Save/load reliability, crash recovery, accessibility, and performance regression tests.
+
+## Phase 14 — Release preparation
+- Full gameplay test matrix, balance, onboarding, and settings.
+- Android and desktop export validation.
+- Privacy, store listing, licensing, and release documentation.
+
+## Scope guardrails
+- Do not build all systems at once.
+- Do not introduce multiplayer servers before the offline gameplay loop is enjoyable.
+- Do not add imported model packs as a shortcut. All 3D geometry must remain generated from code.
+- Only add native Rust/C++ components after profiling demonstrates a real bottleneck.
+- A roadmap checkbox is not complete until the feature works in a runnable build.
