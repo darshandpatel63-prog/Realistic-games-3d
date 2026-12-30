@@ -290,6 +290,15 @@ func get_chunk_food_spawns(
 			break
 
 		if not placed and spawns.is_empty():
+			var fallback_x := clampf(herd_center.x, 7.0, chunk_size - 7.0)
+			var fallback_z := clampf(herd_center.z, 7.0, chunk_size - 7.0)
+			var fallback_world_x := origin_x + fallback_x
+			var fallback_world_z := origin_z + fallback_z
+			spawns.append({
+				"id": "%d:%d:%s:food:fallback" % [coordinate.x, coordinate.y, species_id],
+				"kind": food_kind,
+				"local_position": Vector3(fallback_x, get_height(fallback_world_x, fallback_world_z), fallback_z)
+			})
 			return spawns
 
 	return spawns
