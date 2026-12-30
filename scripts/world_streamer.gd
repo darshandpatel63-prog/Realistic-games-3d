@@ -4,6 +4,7 @@ const ResourceNodeScript = preload("res://scripts/resource_node.gd")
 const WildlifeBirdScript = preload("res://scripts/wildlife_bird.gd")
 const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
 const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
+const CreatureFoodPatchScript = preload("res://scripts/creature_food_patch.gd")
 
 @export var chunk_size: float = 64.0
 @export_range(1, 4, 1) var active_radius: int = 2
@@ -308,6 +309,9 @@ func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
 	herd_manager.name = "CreatureHerdCoordinator"
 	chunk.add_child(herd_manager)
 
+	var dominant_species := str(spawns[0].get("species", "mossback"))
+	var herd_center: Vector3 = spawns[0].get("local_position", Vector3.ZERO)
+
 	for spawn in spawns:
 		if not spawn is Dictionary:
 			continue
@@ -327,6 +331,44 @@ func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
 			herd_manager
 		)
 		chunk.add_child(creature)
+
+	_create_chunk_food_sources(chunk, coordinate, dominant_species, herd_center, herd_manager)
+
+
+func _create_chunk_food_sources(
+	chunk: Node3D,
+	coordinate: Vector2i,
+	species_id: String,
+	herd_center: Vector3,
+	herd_manager: Node
+) -> void:
+	if not is_instance_valid(_world_source):
+		return
+	if not _world_source.has_method("get_chunk_food_spawns"):
+		return
+
+	var spawns: Array = _world_source.call(
+		"get_chunk_food_spawns",
+		coordinate,
+		chunk_size,
+		species_id,
+		herd_center
+	)
+	for spawn in spawns:
+		if not spawn is Dictionary:
+			continue
+		var food_id := str(spawn.get("id", ""))
+		if food_id.is_empty():
+			continue
+		var food_patch = CreatureFoodPatchScript.new()
+		food_patch.call(
+			"configure",
+			food_id,
+			str(spawn.get("kind", "grass")),
+			herd_manager
+		)
+		food_patch.position = spawn.get("local_position", Vector3.ZERO)
+		chunk.add_child(food_patch)
 
 func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
 	if not is_instance_valid(_world_source):
