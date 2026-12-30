@@ -198,7 +198,7 @@ func train_companion(actor: Node) -> bool:
 		return false
 	_training_level = next_level
 	if actor.has_method("notify_companion_trained"):
-		actor.call("notify_companion_trained", _species_name, _training_level, quartz_cost, get_companion_follow_speed(), get_food_detection_range())
+		actor.call("notify_companion_trained", _species_name, _training_level, quartz_cost, get_companion_follow_speed(), get_companion_follow_distance())
 	return true
 
 
