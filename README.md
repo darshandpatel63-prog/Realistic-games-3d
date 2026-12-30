@@ -47,6 +47,12 @@ This is a foundation, not a claim that the full multi-planet game is already com
 
 On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and LOOK+ controls. Drag on the right side of the screen to look around.
 
+## Verification status
+
+- Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
+- Camera ray-query and procedural shader features were checked against the Godot API documentation.
+- **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. No runtime pass is claimed yet.
+
 ## Development principles
 
 1. Build one playable vertical slice at a time.
