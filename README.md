@@ -24,7 +24,7 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
-- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct procedural body plans, deterministic habitats, roaming/fleeing, small herd alarm response, and Field Notes discovery.
+- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, and Field Notes discovery.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
@@ -54,6 +54,14 @@ This is a foundation, not a claim that the full multi-planet game is already com
 
 On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and LOOK+ controls. Drag on the right side of the screen to look around.
 
+## Manual multi-platform builds
+
+Android ARM64 debug APK, Windows x86_64, and Linux x86_64 exports are available through a GitHub Actions workflow that runs **only when manually triggered**. A push or pull request will not start a build.
+
+On GitHub mobile: open **Actions** → **RIFTBOUND Manual Builds** → **Run workflow** → choose a platform (or `all`) → tap **Run workflow**. Download the selected output from the run's **Artifacts** section. Artifacts expire after one day to keep storage use low.
+
+See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide and build limitations. The workflow has been committed but no build has been started or claimed successful yet.
+
 ## Creature ecology validation
 
 The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic Mossback/Ridgehorn habitat generation, protected clearings, group size and spacing, species-specific observation range, separate Field Notes records, and herd alarm propagation. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
@@ -76,6 +84,6 @@ The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capabl
 
 ## Status
 
-**Prototype stage — Phase 05 expanded / two observable herbivore species and chunk-local herd alarms added in source; runtime acceptance pending.**
+**Prototype stage — Phase 05 foraging added in source; manual Android/Windows/Linux export workflow configured; engine/runtime and platform build acceptance pending.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
