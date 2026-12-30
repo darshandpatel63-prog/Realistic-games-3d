@@ -3,6 +3,7 @@ extends Node3D
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
+const ArmorWorkbenchScript = preload("res://scripts/armor_workbench.gd")
 const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
 const FarmPlotScript = preload("res://scripts/farm_plot.gd")
 const CompostBinScript = preload("res://scripts/compost_bin.gd")
@@ -200,6 +201,7 @@ func build_world() -> void:
 	_create_nature_assets()
 	_create_survival_shelter()
 	_create_tool_workbench()
+	_create_armor_workbench()
 	_create_cooking_campfire()
 	_create_starter_farm()
 	_create_compost_bin()
@@ -1554,6 +1556,13 @@ func _create_tool_workbench() -> void:
 	var bench := ToolWorkbenchScript.new()
 	bench.name = "FrontierToolWorkbench"
 	bench.position = Vector3(4.2, get_height(4.2, -5.0), -5.0)
+	add_child(bench)
+
+
+func _create_armor_workbench() -> void:
+	var bench := ArmorWorkbenchScript.new()
+	bench.name = "FrontierArmorWorkbench"
+	bench.position = Vector3(9.0, get_height(9.0, -5.0), -5.0)
 	add_child(bench)
 
 

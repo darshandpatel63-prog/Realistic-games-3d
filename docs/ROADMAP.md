@@ -264,3 +264,15 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Persist current durability and default older saves to a full-condition pickaxe.
 - [x] Show pickaxe condition in the inventory HUD and add smoke-test source for wear, breakage, repairs, upgrades, and save/load.
 - [ ] Validate durability balance, repair interactions, visuals, and mining feedback in Godot 4.8 on Android.
+
+
+## Phase 06 add-on — Armor and equipment protection
+
+- [x] Add a code-generated Frontier Armor Forge at the starter camp.
+- [x] Add separate Helmet, Chest, and Boots slots with Trailweave, Ironbound, and Crystalguard tiers.
+- [x] Add material-validated crafting and tier upgrades; incomplete recipes consume no ingredients.
+- [x] Apply weighted direct-hit damage reduction through `PlayerController.receive_damage()`, with a 40% full-set cap.
+- [x] Save and restore armor tiers and the next forge slot; legacy saves default to empty armor.
+- [x] Add source smoke coverage for forging, costs, all slots, damage, save/load, and invalid values.
+- [ ] Connect future player-targeted creature/combat attacks to `PlayerController.receive_damage()` and validate hit feedback in a runnable Godot 4.8 build.
+- [ ] Validate generated armor visibility, animation fit, and mobile readability on a physical Android device.

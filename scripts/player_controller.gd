@@ -8,6 +8,18 @@ const PICKAXE_REPAIR_COSTS := {
 	2: {"iron_ore": 2, "plant_scraps": 2},
 	3: {"iron_ore": 3, "quartz": 2, "lumen_crystal": 1}
 }
+const ARMOR_SLOT_ORDER := ["chest", "helmet", "boots"]
+const ARMOR_TIER_NAMES := {1: "TRAILWEAVE", 2: "IRONBOUND", 3: "CRYSTALGUARD"}
+const ARMOR_TIER_COSTS := {
+	1: {"plant_scraps": 4},
+	2: {"iron_ore": 3, "quartz": 1},
+	3: {"iron_ore": 4, "quartz": 3, "lumen_crystal": 1}
+}
+const ARMOR_SLOT_PROTECTION := {
+	"helmet": [0.04, 0.07, 0.10],
+	"chest": [0.10, 0.16, 0.22],
+	"boots": [0.04, 0.06, 0.08]
+}
 const PANTRY_CAPACITY_UNITS := 24
 const PANTRY_RESOURCE_WEIGHTS := {
 	"food_ration": 2,
@@ -86,6 +98,11 @@ var _pickaxe_tier := 1
 var _pickaxe_durability := 80
 var _pickaxe_visual: Node3D
 var _pickaxe_head_visual: MeshInstance3D
+var _armor_slots: Dictionary = {"helmet": 0, "chest": 0, "boots": 0}
+var _armor_next_slot_index := 0
+var _helmet_armor_visual: MeshInstance3D
+var _chest_armor_visual: MeshInstance3D
+var _boot_armor_visuals: Array[MeshInstance3D] = []
 var _survival_vitals
 var _environment_source: Node
 var _vitals_hud_timer := 0.0
@@ -132,6 +149,8 @@ func get_persistent_state() -> Dictionary:
 		"thermal_gear_level": _thermal_gear_level,
 		"pickaxe_tier": _pickaxe_tier,
 		"pickaxe_durability": _pickaxe_durability,
+		"armor_slots": _armor_slots.duplicate(true),
+		"armor_next_slot_index": _armor_next_slot_index,
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"selected_crop_seed": _selected_crop_seed,
 		"selected_plant_recipe": _selected_plant_recipe,
@@ -166,6 +185,13 @@ func load_persistent_state(state: Dictionary) -> bool:
 	var max_durability := _get_pickaxe_max_durability()
 	_pickaxe_durability = clampi(int(state.get("pickaxe_durability", max_durability)), 0, max_durability)
 	_refresh_pickaxe_visual()
+	_armor_slots.clear()
+	var armor_value = state.get("armor_slots", {})
+	for armor_slot in ["helmet", "chest", "boots"]:
+		var saved_tier := int(armor_value.get(armor_slot, 0)) if armor_value is Dictionary else 0
+		_armor_slots[armor_slot] = clampi(saved_tier, 0, 3)
+	_armor_next_slot_index = clampi(int(state.get("armor_next_slot_index", 0)), 0, ARMOR_SLOT_ORDER.size() - 1)
+	_refresh_armor_visuals()
 	_is_first_person = bool(state.get("first_person", false))
 	if is_instance_valid(_visual_root):
 		_visual_root.visible = not _is_first_person
@@ -437,6 +463,167 @@ func upgrade_pickaxe() -> void:
 	if is_instance_valid(_hud):
 		var tier_name := "IRON PICKAXE" if _pickaxe_tier == 2 else "CRYSTAL PICKAXE"
 		_hud.call("show_message", "TOOL UPGRADED  /  %s  /  MINING POWER %d" % [tier_name, _pickaxe_tier])
+
+
+
+func get_armor_slot_level(slot: String) -> int:
+	if not _armor_slots.has(slot):
+		return 0
+	return clampi(int(_armor_slots.get(slot, 0)), 0, 3)
+
+
+func get_armor_damage_reduction() -> float:
+	var reduction := 0.0
+	for armor_slot in ["helmet", "chest", "boots"]:
+		var tier := get_armor_slot_level(armor_slot)
+		var protection: Array = ARMOR_SLOT_PROTECTION.get(armor_slot, [])
+		if tier > 0 and tier <= protection.size():
+			reduction += float(protection[tier - 1])
+	return clampf(reduction, 0.0, 0.40)
+
+
+func get_armor_status() -> String:
+	return "ARMOR H%d C%d B%d  /  BLOCK %d%%" % [
+		get_armor_slot_level("helmet"),
+		get_armor_slot_level("chest"),
+		get_armor_slot_level("boots"),
+		roundi(get_armor_damage_reduction() * 100.0)
+	]
+
+
+func get_next_armor_slot() -> String:
+	for offset in range(ARMOR_SLOT_ORDER.size()):
+		var index := (_armor_next_slot_index + offset) % ARMOR_SLOT_ORDER.size()
+		var slot := str(ARMOR_SLOT_ORDER[index])
+		if get_armor_slot_level(slot) < 3:
+			return slot
+	return ""
+
+
+func get_next_armor_upgrade_label() -> String:
+	var slot := get_next_armor_slot()
+	if slot.is_empty():
+		return "ALL ARMOR SLOTS MAXED"
+	var next_tier := get_armor_slot_level(slot) + 1
+	return "%s  /  %s" % [slot.to_upper(), str(ARMOR_TIER_NAMES.get(next_tier, "ARMOR"))]
+
+
+func maintain_armor() -> void:
+	var slot := get_next_armor_slot()
+	if slot.is_empty():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "ARMOR FORGE  /  ALL THREE SLOTS ARE AT MAXIMUM TIER")
+		return
+	upgrade_armor_slot(slot)
+
+
+func upgrade_armor_slot(slot: String) -> bool:
+	if slot not in ["helmet", "chest", "boots"]:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "ARMOR FORGE  /  UNKNOWN EQUIPMENT SLOT")
+		return false
+	var current_tier := get_armor_slot_level(slot)
+	if current_tier >= 3:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "%s ARMOR  /  MAXIMUM TIER REACHED" % slot.to_upper())
+		return false
+
+	var next_tier := current_tier + 1
+	var costs: Dictionary = ARMOR_TIER_COSTS.get(next_tier, {})
+	var labels := {
+		"plant_scraps": "PLANT SCRAPS",
+		"iron_ore": "IRON",
+		"quartz": "QUARTZ",
+		"lumen_crystal": "LUMEN"
+	}
+	var missing: Array[String] = []
+	for resource_kind in costs:
+		var required := int(costs[resource_kind])
+		var available := get_resource_count(str(resource_kind))
+		if available < required:
+			missing.append("%s %d/%d" % [str(labels.get(resource_kind, resource_kind)), available, required])
+	if not missing.is_empty():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "ARMOR NEEDS  /  " + "  |  ".join(missing))
+		return false
+
+	for resource_kind in costs:
+		if not consume_resource(str(resource_kind), int(costs[resource_kind])):
+			return false
+	_armor_slots[slot] = next_tier
+	var slot_index := ARMOR_SLOT_ORDER.find(slot)
+	_armor_next_slot_index = (slot_index + 1) % ARMOR_SLOT_ORDER.size()
+	_refresh_armor_visuals()
+	_refresh_inventory_status()
+	if is_instance_valid(_hud):
+		_hud.call(
+			"show_message",
+			"ARMOR FORGED  /  %s %s  /  TOTAL BLOCK %d%%" % [
+				slot.to_upper(),
+				str(ARMOR_TIER_NAMES.get(next_tier, "ARMOR")),
+				roundi(get_armor_damage_reduction() * 100.0)
+			]
+		)
+	return true
+
+
+func receive_damage(amount: float) -> float:
+	var safe_damage := maxf(amount, 0.0)
+	if safe_damage <= 0.0 or not is_instance_valid(_survival_vitals):
+		return 0.0
+	var applied_damage := safe_damage * (1.0 - get_armor_damage_reduction())
+	_survival_vitals.take_damage(applied_damage)
+	_update_survival_hud(true)
+	if is_instance_valid(_hud):
+		_hud.call(
+			"show_message",
+			"IMPACT  /  ARMOR BLOCKED %d%%  /  -%.1f HP" % [
+				roundi(get_armor_damage_reduction() * 100.0),
+				applied_damage
+			]
+		)
+	return applied_damage
+
+
+func _get_armor_material(tier: int) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	match tier:
+		1:
+			material.albedo_color = Color(0.39, 0.29, 0.19)
+			material.roughness = 0.88
+		2:
+			material.albedo_color = Color(0.34, 0.43, 0.49)
+			material.metallic = 0.78
+			material.roughness = 0.34
+		3:
+			material.albedo_color = Color(0.14, 0.55, 0.67)
+			material.metallic = 0.58
+			material.roughness = 0.22
+			material.emission_enabled = true
+			material.emission = Color(0.03, 0.24, 0.34)
+			material.emission_energy_multiplier = 0.8
+	return material
+
+
+func _refresh_armor_visuals() -> void:
+	var helmet_tier := get_armor_slot_level("helmet")
+	if is_instance_valid(_helmet_armor_visual):
+		_helmet_armor_visual.visible = helmet_tier > 0
+		if helmet_tier > 0:
+			_helmet_armor_visual.material_override = _get_armor_material(helmet_tier)
+
+	var chest_tier := get_armor_slot_level("chest")
+	if is_instance_valid(_chest_armor_visual):
+		_chest_armor_visual.visible = chest_tier > 0
+		if chest_tier > 0:
+			_chest_armor_visual.material_override = _get_armor_material(chest_tier)
+
+	var boot_tier := get_armor_slot_level("boots")
+	for boot_visual in _boot_armor_visuals:
+		if is_instance_valid(boot_visual):
+			boot_visual.visible = boot_tier > 0
+			if boot_tier > 0:
+				boot_visual.material_override = _get_armor_material(boot_tier)
 
 
 func _refresh_pickaxe_visual() -> void:
@@ -1056,7 +1243,9 @@ func _update_survival_vitals(delta: float, sprinting: bool, moving: bool) -> voi
 
 func _update_survival_hud(_force: bool = false) -> void:
 	if is_instance_valid(_hud) and is_instance_valid(_survival_vitals) and _hud.has_method("set_survival_status"):
-		_hud.call("set_survival_status", _survival_vitals.get_status_text())
+		var status := _survival_vitals.get_status_text()
+		status += "  /  ARMOR %d%%" % roundi(get_armor_damage_reduction() * 100.0)
+		_hud.call("set_survival_status", status)
 
 
 func get_thermal_gear_level() -> int:
@@ -1215,7 +1404,7 @@ func _format_resource_inventory() -> String:
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
 	var pack_summary := "PACK  /  EMPTY" if entries.is_empty() else "PACK  /  " + "   |   ".join(entries)
-	return pack_summary + "   |   " + get_pantry_status() + "   |   " + get_pickaxe_status()
+	return pack_summary + "   |   " + get_pantry_status() + "   |   " + get_pickaxe_status() + "   |   " + get_armor_status()
 
 func set_mobile_movement(value: Vector2) -> void:
 	_mobile_move_vector = value.limit_length(1.0)
@@ -1326,6 +1515,15 @@ func _build_character_visual() -> void:
 	chest_panel.position = Vector3(0.0, 0.08, -0.335)
 	_torso_pivot.add_child(chest_panel)
 
+	var armor_chest_mesh := BoxMesh.new()
+	armor_chest_mesh.size = Vector3(0.74, 0.78, 0.13)
+	_chest_armor_visual = MeshInstance3D.new()
+	_chest_armor_visual.name = "GeneratedChestArmor"
+	_chest_armor_visual.mesh = armor_chest_mesh
+	_chest_armor_visual.position = Vector3(0.0, 0.02, -0.355)
+	_chest_armor_visual.visible = false
+	_torso_pivot.add_child(_chest_armor_visual)
+
 	_head_pivot = Node3D.new()
 	_head_pivot.name = "HeadPivot"
 	_head_pivot.position = Vector3(0.0, 1.76, 0.0)
@@ -1355,6 +1553,18 @@ func _build_character_visual() -> void:
 	visor.scale = Vector3(1.0, 0.48, 0.48)
 	visor.position = Vector3(0.0, 0.16, -0.16)
 	_head_pivot.add_child(visor)
+
+	var helmet_mesh := CylinderMesh.new()
+	helmet_mesh.top_radius = 0.16
+	helmet_mesh.bottom_radius = 0.28
+	helmet_mesh.height = 0.22
+	helmet_mesh.radial_segments = 12
+	_helmet_armor_visual = MeshInstance3D.new()
+	_helmet_armor_visual.name = "GeneratedHelmetArmor"
+	_helmet_armor_visual.mesh = helmet_mesh
+	_helmet_armor_visual.position = Vector3(0.0, 0.31, 0.0)
+	_helmet_armor_visual.visible = false
+	_head_pivot.add_child(_helmet_armor_visual)
 
 	var arm_mesh := CapsuleMesh.new()
 	arm_mesh.radius = 0.115
@@ -1395,7 +1605,17 @@ func _build_character_visual() -> void:
 		boot.material_override = trim_material
 		boot.position = Vector3(0.0, -0.70, -0.055)
 		leg_pivot.add_child(boot)
+		var boot_armor_mesh := BoxMesh.new()
+		boot_armor_mesh.size = Vector3(0.34, 0.20, 0.46)
+		var boot_armor := MeshInstance3D.new()
+		boot_armor.name = "GeneratedBootArmor"
+		boot_armor.mesh = boot_armor_mesh
+		boot_armor.position = Vector3(0.0, -0.70, -0.055)
+		boot_armor.visible = false
+		leg_pivot.add_child(boot_armor)
+		_boot_armor_visuals.append(boot_armor)
 		_leg_pivots.append(leg_pivot)
+	_refresh_armor_visuals()
 
 func _build_camera() -> void:
 	_camera_pivot = Node3D.new()

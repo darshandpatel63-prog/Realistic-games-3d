@@ -259,3 +259,10 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - The Frontier Workbench is also the Repair Bench. Interaction repairs a damaged tool before considering an upgrade. Stone repair costs four `plant_scraps`; Iron repair costs two `iron_ore` and two `plant_scraps`; Crystal repair costs three `iron_ore`, two `quartz`, and one `lumen_crystal`. Costs are validated before any resource is consumed.
 - Repairs restore full condition. Upgrading to a new tier also supplies a full-condition tool. Tool tier and durability are saved together; old saves without a durability field default to full condition for their current tier.
 - The inventory HUD includes current pickaxe condition. `tests/mining_progression_smoke.gd` validates mining wear, breakage, tiered repair costs, upgrade resets, and save/load. Runtime acceptance still requires Godot 4.8.
+
+
+## Armor and incoming damage
+
+The player controller owns three independent armor tiers (`helmet`, `chest`, and `boots`). Tier data and material costs are defined in `player_controller.gd`; forging occurs at the procedural `ArmorWorkbench`. The per-slot protection contributions are added and clamped to 40%, then applied in `PlayerController.receive_damage()` before damage reaches `SurvivalVitals.take_damage()`. Any future player-targeted melee, projectile, or creature attack must call this controller entry point instead of applying direct-hit damage to SurvivalVitals.
+
+Armor protection is deliberately separate from `thermal_gear_level` and the SurvivalVitals clothing-insulation calculation. Starvation, dehydration, and temperature exposure continue to reduce health normally. Equipped slot tiers and the next forge-selection index are stored in the player save; missing armor data in older saves restores empty slots. All armor meshes are generated from primitive Godot geometry at runtime.

@@ -127,3 +127,15 @@ The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_sm
 **Prototype stage — creature ecology, companion travel, three-slot expedition menu, local save/load, and survival vitals added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
+
+
+## Armor and equipment protection
+
+- Add a procedural Frontier Armor Forge beside the starting camp crafting stations.
+- Forge three independent equipment slots: helmet, chest armor, and boots.
+- Upgrade each slot through Trailweave, Ironbound, and Crystalguard tiers using plant scraps, iron ore, quartz, and Lumen Crystal.
+- Route direct player hits through `PlayerController.receive_damage()`; equipped armor reduces those hits by a weighted amount capped at 40% for a complete Crystalguard set.
+- Keep armor separate from Trail Cloak thermal insulation. Hunger, dehydration, and body-temperature health loss remain environmental survival effects and are not reduced by armor.
+- Persist each equipped slot and the next forge selection; legacy saves restore empty armor slots.
+- Add `tests/armor_protection_smoke.gd` for crafting costs, slot progression, damage reduction, save/load, and invalid save values.
+- Source validation is documented separately from Godot 4.8 runtime acceptance; this phase has not been device/runtime validated.
