@@ -11,7 +11,7 @@ RIFTBOUND's build pipeline is intentionally **manual-only**. It does not run on 
 | Linux | x86_64 executable ZIP | Linux executable is marked executable before packaging. |
 | All | All three outputs | Three jobs can run in parallel. |
 
-Godot export presets live in the repository root at `export_presets.cfg`. The engine and export templates are pinned to Godot 4.8.0 in the workflow. Android uses Java 17 and an Android SDK configured on the runner.
+Godot export presets live in the repository root at `export_presets.cfg`. The engine and export templates are pinned to Godot 4.8.0 in the workflow. Android uses Java 17 and an Android SDK configured on the runner. The Android SDK setup action is v4 and installs only `platform-tools`; it does not request Google's removed legacy `tools` package.
 
 ## Run it manually from GitHub on Android
 
@@ -35,6 +35,10 @@ The artifact retention is one day to limit storage use. Download the file before
 - The Android application ID is currently `com.riftbound.infiniteworlds`. Decide the final store identity before publishing; changing it later creates a separate Android app identity.
 - A future signed Android release should use a private upload keystore stored as encrypted GitHub Actions secrets. Never commit a keystore or passwords to this repository.
 - macOS, iOS, web, and Android App Bundle (AAB) outputs are not included yet. Add them as separate explicit targets after the initial exports are validated.
+
+## Troubleshooting the previous Android SDK setup failure
+
+The first manual run failed before Godot started because `android-actions/setup-android@v3` requested the removed Android SDK package named `tools`. The workflow now uses `android-actions/setup-android@v4` with `packages: platform-tools`, while the required build-tools, Android platform, NDK, CMake, and current command-line tools are installed explicitly in the next step. This is a source-level fix; it still needs a new manual run to confirm the runner completes the SDK installation and export.
 
 ## What counts as verified
 
