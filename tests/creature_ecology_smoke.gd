@@ -5,7 +5,6 @@ const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
 const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
 const CreatureFoodPatchScript = preload("res://scripts/creature_food_patch.gd")
 const CreaturePredatorScript = preload("res://scripts/creature_predator.gd")
-const CreaturePredatorScript = preload("res://scripts/creature_predator.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 
 var _checks_passed := 0
@@ -55,23 +54,6 @@ func _run() -> void:
 				_check(predator_position.z >= 8.0 and predator_position.z <= 56.0, "Predator stays within chunk Z bounds")
 				total_predators += 1
 
-			var predator_spawns: Array = world.call("get_chunk_predator_spawns", coordinate, 64.0)
-			var repeated_predators: Array = world.call("get_chunk_predator_spawns", coordinate, 64.0)
-			_check(predator_spawns == repeated_predators, "Predator spawn is deterministic for chunk %s" % [coordinate])
-			_check(predator_spawns.size() <= 1, "Predator density is bounded to one per chunk %s" % [coordinate])
-			for predator_spawn in predator_spawns:
-				var predator_id := str(predator_spawn.get("id", ""))
-				var predator_position: Vector3 = predator_spawn.get("local_position", Vector3.ZERO)
-				_check(not predator_id.is_empty(), "Predator has a stable ID")
-				_check(not seen_predator_ids.has(predator_id), "Predator IDs are unique across sampled chunks")
-				_check(str(predator_spawn.get("species", "")) == "shadeprowler", "Predator uses the Shadeprowler species")
-				seen_predator_ids[predator_id] = true
-				var prey_position: Vector3 = generated[0].get("local_position", Vector3.ZERO)
-				var predator_prey_distance := predator_position.distance_to(prey_position)
-				_check(predator_prey_distance >= 9.0 and predator_prey_distance <= 22.0, "Predator spawns within its local hunting territory")
-				_check(predator_position.x >= 8.0 and predator_position.x <= 56.0, "Predator stays within chunk X bounds")
-				_check(predator_position.z >= 8.0 and predator_position.z <= 56.0, "Predator stays within chunk Z bounds")
-				total_predators += 1
 
 			var chunk_species := ""
 			var first_group_position := Vector3.ZERO
@@ -116,7 +98,6 @@ func _run() -> void:
 					first_coordinate = coordinate
 
 	_check(total_spawns > 0, "Sampled world contains at least one valid creature habitat")
-	_check(total_predators > 0, "Sampled world contains at least one valid predator territory")
 	_check(total_predators > 0, "Sampled world contains at least one valid predator territory")
 
 	if not first_spawn.is_empty():
@@ -279,26 +260,6 @@ func _run() -> void:
 			await process_frame
 			_check(not is_instance_valid(hunted_prey), "Defeated prey leaves the active chunk scene")
 
-		var predator = CreaturePredatorScript.new()
-		predator.call("configure", "smoke_test:shadeprowler", creature.position + Vector3(6.0, 0.0, 0.0), 18424, herd_manager, world)
-		chunk.add_child(predator)
-		await process_frame
-		var hunted_prey = predator.call("select_prey_target") as Node3D
-		_check(is_instance_valid(hunted_prey), "Shadeprowler finds a nearby registered herbivore")
-		_check(
-			hunted_prey == creature or hunted_prey == herd_peer,
-			"Shadeprowler selects prey from its own chunk herd"
-		)
-		if is_instance_valid(hunted_prey):
-			_check(is_equal_approx(float(hunted_prey.get("_health")), 3.0), "Herbivore begins with three health points")
-			hunted_prey.call("receive_predator_attack", predator.global_position, 1.0)
-			_check(is_equal_approx(float(hunted_prey.get("_health")), 2.0), "Predator bite removes one health point")
-			_check(int(hunted_prey.get("_state")) == 2, "Wounded prey flees from the predator")
-			hunted_prey.call("receive_predator_attack", predator.global_position, 1.0)
-			hunted_prey.call("receive_predator_attack", predator.global_position, 1.0)
-			_check(bool(hunted_prey.get("_is_dead")), "Three predator bites defeat a herbivore")
-			await process_frame
-			_check(not is_instance_valid(hunted_prey), "Defeated prey leaves the active chunk scene")
 
 	print("CREATURE ECOLOGY SMOKE TEST: %d checks passed, %d failed." % [_checks_passed, _failures.size()])
 	for failure in _failures:
