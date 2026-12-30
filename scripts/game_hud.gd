@@ -5,6 +5,7 @@ const MobileControlsScript = preload("res://scripts/mobile_controls.gd")
 signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
+signal capsule_action_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
@@ -15,6 +16,7 @@ var _message_label: Label
 var _environment_label: Label
 var _inventory_label: Label
 var _creature_label: Label
+var _mobile_controls: Node
 var _message_timer := 0.0
 
 func _ready() -> void:
@@ -22,10 +24,12 @@ func _ready() -> void:
 	_build_hud()
 	var mobile_controls = MobileControlsScript.new()
 	mobile_controls.name = "MobileControls"
+	_mobile_controls = mobile_controls
 	add_child(mobile_controls)
 	mobile_controls.movement_changed.connect(func(value: Vector2): movement_changed.emit(value))
 	mobile_controls.jump_requested.connect(func(): jump_requested.emit())
 	mobile_controls.interact_requested.connect(func(): interact_requested.emit())
+	mobile_controls.capsule_action_requested.connect(func(): capsule_action_requested.emit())
 	mobile_controls.sprint_changed.connect(func(value: bool): sprint_changed.emit(value))
 	mobile_controls.view_toggle_requested.connect(func(): view_toggle_requested.emit())
 	mobile_controls.sensitivity_step_requested.connect(func(step: float): sensitivity_step_requested.emit(step))
@@ -116,6 +120,11 @@ func _build_hud() -> void:
 func set_inventory_status(value: String) -> void:
 	if is_instance_valid(_inventory_label):
 		_inventory_label.text = value
+
+
+func set_capsule_action_label(value: String) -> void:
+	if is_instance_valid(_mobile_controls) and _mobile_controls.has_method("set_capsule_action_label"):
+		_mobile_controls.call("set_capsule_action_label", value)
 
 
 func set_creature_status(value: String) -> void:

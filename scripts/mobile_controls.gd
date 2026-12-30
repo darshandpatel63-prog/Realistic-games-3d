@@ -3,6 +3,7 @@ extends Control
 signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
+signal capsule_action_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
@@ -12,6 +13,7 @@ const PAD_SIZE := Vector2(190.0, 190.0)
 
 var _is_mobile := false
 var _pad: Control
+var _capsule_button: Button
 var _finger_id := -1
 var _stick := Vector2.ZERO
 
@@ -52,6 +54,9 @@ func _create_action_buttons() -> void:
 	var use_button := _make_button("USE", 116.0, 34.0)
 	use_button.pressed.connect(func(): interact_requested.emit())
 
+	_capsule_button = _make_button("CAPSULE", 292.0, 34.0)
+	_capsule_button.pressed.connect(func(): capsule_action_requested.emit())
+
 	var sprint_button := _make_button("RUN", 28.0, 108.0)
 	sprint_button.button_down.connect(func(): sprint_changed.emit(true))
 	sprint_button.button_up.connect(func(): sprint_changed.emit(false))
@@ -63,6 +68,11 @@ func _create_action_buttons() -> void:
 	sensitivity_down.pressed.connect(func(): sensitivity_step_requested.emit(-0.00025))
 	var sensitivity_up := _make_button("LOOK+", 204.0, 108.0)
 	sensitivity_up.pressed.connect(func(): sensitivity_step_requested.emit(0.00025))
+
+func set_capsule_action_label(value: String) -> void:
+	if is_instance_valid(_capsule_button):
+		_capsule_button.text = value
+
 
 func _make_button(caption: String, right_margin: float, bottom_margin: float) -> Button:
 	var button := Button.new()

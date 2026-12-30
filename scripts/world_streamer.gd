@@ -297,45 +297,78 @@ func _create_chunk_wildlife(chunk: Node3D, coordinate: Vector2i) -> void:
 
 
 func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
-	if not is_instance_valid(_world_source):
+	if not is_instance_valid(_world_source) or not _world_source.has_method("get_chunk_creature_spawns"):
 		return
-	if not _world_source.has_method("get_chunk_creature_spawns"):
-		return
-
-	var spawns: Array = _world_source.call("get_chunk_creature_spawns", coordinate, chunk_size)
-	if spawns.is_empty():
-		return
-
-	var herd_manager = CreatureHerdScript.new()
-	herd_manager.name = "CreatureHerdCoordinator"
-	chunk.add_child(herd_manager)
-
-	var dominant_species := str(spawns[0].get("species", "mossback"))
-	var herd_center: Vector3 = spawns[0].get("local_position", Vector3.ZERO)
-
-	for spawn in spawns:
+	var source_spawns: Array = _world_source.call("get_chunk_creature_spawns", coordinate, chunk_size)
+	var spawns: Array[Dictionary] = []
+	for spawn in source_spawns:
 		if not spawn is Dictionary:
 			continue
 		var creature_id := str(spawn.get("id", ""))
 		if creature_id.is_empty():
 			continue
-		var creature = CreatureAgentScript.new()
-		creature.name = "Creature_%s" % creature_id.replace(":", "_")
-		creature.call(
-			"configure",
-			creature_id,
-			spawn.get("local_position", Vector3.ZERO),
-			int(spawn.get("seed", 1)),
-			_world_source,
-			_target,
-			str(spawn.get("species", "mossback")),
-			herd_manager
-		)
-		chunk.add_child(creature)
-
+		if _world_source.has_method("is_creature_origin_suppressed") and bool(_world_source.call("is_creature_origin_suppressed", creature_id)):
+			continue
+		spawns.append(spawn)
+	if _world_source.has_method("get_chunk_transported_creature_spawns"):
+		var transported_spawns: Array = _world_source.call("get_chunk_transported_creature_spawns", coordinate, chunk_size)
+		for transported_spawn in transported_spawns:
+			if transported_spawn is Dictionary:
+				spawns.append(transported_spawn)
+	if spawns.is_empty():
+		return
+	var herd_manager := _get_or_create_herd_manager(chunk)
+	var dominant_species := str(spawns[0].get("species", "mossback"))
+	var herd_center: Vector3 = spawns[0].get("local_position", Vector3.ZERO)
+	for spawn in spawns:
+		_spawn_creature_from_record(chunk, spawn, herd_manager)
 	_create_chunk_food_sources(chunk, coordinate, dominant_species, herd_center, herd_manager)
 	_create_chunk_predators(chunk, coordinate, herd_manager)
 
+
+func _get_or_create_herd_manager(chunk: Node3D) -> Node:
+	var existing := chunk.get_node_or_null("CreatureHerdCoordinator")
+	if is_instance_valid(existing):
+		return existing
+	var herd_manager = CreatureHerdScript.new()
+	herd_manager.name = "CreatureHerdCoordinator"
+	chunk.add_child(herd_manager)
+	return herd_manager
+
+
+func _spawn_creature_from_record(chunk: Node3D, spawn: Dictionary, herd_manager: Node) -> Node3D:
+	var creature_id := str(spawn.get("id", ""))
+	if creature_id.is_empty():
+		return null
+	var node_name := "Creature_%s" % creature_id.replace(":", "_")
+	var existing := chunk.get_node_or_null(NodePath(node_name))
+	if is_instance_valid(existing):
+		return existing as Node3D
+	var creature = CreatureAgentScript.new()
+	creature.name = node_name
+	creature.call("configure", creature_id, spawn.get("local_position", Vector3.ZERO), int(spawn.get("seed", 1)), _world_source, _target, str(spawn.get("species", "mossback")), herd_manager)
+	chunk.add_child(creature)
+	return creature
+
+
+func spawn_transported_creature(record: Dictionary) -> bool:
+	if record.is_empty() or not record.has("release_position"):
+		return false
+	var release_position: Vector3 = record.get("release_position", Vector3.ZERO)
+	var coordinate := _world_to_chunk(release_position)
+	if not _chunks.has(coordinate):
+		return true
+	var chunk := _chunks[coordinate] as Node3D
+	if not is_instance_valid(chunk):
+		return false
+	var herd_manager := _get_or_create_herd_manager(chunk)
+	var spawn := {
+		"id": str(record.get("id", "")),
+		"species": str(record.get("species_id", "mossback")),
+		"seed": int(hash(str(record.get("id", "")))) & 0x7fffffff,
+		"local_position": chunk.to_local(release_position)
+	}
+	return is_instance_valid(_spawn_creature_from_record(chunk, spawn, herd_manager))
 
 func _create_chunk_predators(chunk: Node3D, coordinate: Vector2i, herd_manager: Node) -> void:
 	if not is_instance_valid(_world_source):

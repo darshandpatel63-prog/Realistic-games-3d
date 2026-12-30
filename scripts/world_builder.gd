@@ -20,6 +20,7 @@ var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
+var _transported_creature_records: Dictionary = {}
 
 func build_world() -> void:
 	_configure_noise()
@@ -398,6 +399,106 @@ func get_tamed_creature_count() -> int:
 
 func get_tamed_creature_records() -> Dictionary:
 	return _tamed_creature_records.duplicate(true)
+
+
+func register_captured_creature(creature_id: String, species_id: String, display_name: String, origin_position: Vector3) -> bool:
+	if creature_id.is_empty() or species_id.is_empty() or display_name.is_empty():
+		return false
+	if _tamed_creature_records.has(creature_id):
+		return false
+	var existing: Dictionary = _transported_creature_records.get(creature_id, {})
+	if not existing.is_empty() and str(existing.get("status", "")) != "released":
+		return false
+	var record := existing.duplicate(true)
+	record["id"] = creature_id
+	record["species_id"] = species_id
+	record["display_name"] = display_name
+	record["origin_position"] = origin_position
+	record["status"] = "carried"
+	record.erase("release_position")
+	_transported_creature_records[creature_id] = record
+	return true
+
+
+func is_creature_origin_suppressed(creature_id: String) -> bool:
+	return _transported_creature_records.has(creature_id)
+
+
+func get_transported_creature_record(creature_id: String) -> Dictionary:
+	var record: Dictionary = _transported_creature_records.get(creature_id, {})
+	return record.duplicate(true)
+
+
+func get_transported_creature_count() -> int:
+	return _transported_creature_records.size()
+
+
+func get_safe_creature_release_position(species_id: String, desired_position: Vector3) -> Vector3:
+	var ridgehorn := species_id == "ridgehorn"
+	var offsets: Array[Vector2] = [Vector2.ZERO]
+	for radius in [4.0, 8.0, 12.0]:
+		for step in range(8):
+			var angle := TAU * float(step) / 8.0
+			offsets.append(Vector2(cos(angle), sin(angle)) * radius)
+	for offset in offsets:
+		var world_x := desired_position.x + offset.x
+		var world_z := desired_position.z + offset.y
+		if Vector2(world_x, world_z).length() < 34.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 20.0:
+			continue
+		var height := get_height(world_x, world_z)
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		var moisture := get_moisture(world_x, world_z)
+		var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+		if ridgehorn:
+			if height < 12.0 or height > 48.0 or temperature < 2.0 or temperature > 24.0 or maxf(slope_x, slope_z) > 7.2:
+				continue
+		else:
+			if height < -0.1 or height > 32.0 or temperature < 7.0 or temperature > 31.0 or moisture < 0.22 or maxf(slope_x, slope_z) > 4.2:
+				continue
+		return Vector3(world_x, height, world_z)
+	return Vector3.ZERO
+
+
+func release_captured_creature(creature_id: String, desired_position: Vector3) -> bool:
+	if creature_id.is_empty() or not _transported_creature_records.has(creature_id):
+		return false
+	var record: Dictionary = _transported_creature_records[creature_id]
+	if str(record.get("status", "")) != "carried":
+		return false
+	var safe_position := get_safe_creature_release_position(str(record.get("species_id", "mossback")), desired_position)
+	if safe_position == Vector3.ZERO:
+		return false
+	record["release_position"] = safe_position
+	record["status"] = "released"
+	_transported_creature_records[creature_id] = record
+	if is_instance_valid(_world_streamer) and _world_streamer.has_method("spawn_transported_creature"):
+		_world_streamer.call("spawn_transported_creature", record.duplicate(true))
+	return true
+
+
+func get_chunk_transported_creature_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var safe_chunk_size := maxf(chunk_size, 1.0)
+	for creature_id in _transported_creature_records:
+		var record: Dictionary = _transported_creature_records[creature_id]
+		if str(record.get("status", "")) != "released":
+			continue
+		var release_position: Vector3 = record.get("release_position", Vector3.ZERO)
+		var release_chunk := Vector2i(floori(release_position.x / safe_chunk_size), floori(release_position.z / safe_chunk_size))
+		if release_chunk != coordinate:
+			continue
+		var seed_value := int(hash(str(creature_id))) & 0x7fffffff
+		spawns.append({
+			"id": str(creature_id),
+			"species": str(record.get("species_id", "mossback")),
+			"seed": seed_value,
+			"local_position": Vector3(release_position.x - float(coordinate.x) * safe_chunk_size, release_position.y, release_position.z - float(coordinate.y) * safe_chunk_size)
+		})
+	spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("id", "")) < str(b.get("id", "")))
+	return spawns
 
 
 func mark_resource_collected(resource_id: String) -> void:

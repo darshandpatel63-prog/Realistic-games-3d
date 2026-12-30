@@ -322,6 +322,50 @@ func _run() -> void:
 			_check(not is_instance_valid(hunted_prey), "Defeated prey leaves the active chunk scene")
 
 
+		var transport_target = CreatureAgentScript.new()
+		transport_target.call(
+			"configure",
+			"smoke_test:transport_mossback",
+			herd_peer.position + Vector3(0.0, 0.0, 3.0),
+			18426,
+			world,
+			player_target,
+			"mossback",
+			herd_manager
+		)
+		chunk.add_child(transport_target)
+		await process_frame
+		var capture_probe = PlayerControllerScript.new()
+		capture_probe.call("set_world_source", world)
+		capture_probe.global_position = transport_target.global_position + Vector3(2.0, 0.0, 0.0)
+		capture_probe.call("notify_resource_collected", "quartz", "Quartz", 1)
+		_check(not bool(transport_target.call("capture_for_transport", capture_probe)), "Wild creature cannot be captured before Lumen calming")
+		_check(int(capture_probe.call("get_resource_count", "quartz")) == 1, "Failed capture attempt does not consume Quartz")
+		capture_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 1)
+		transport_target.call("interact", capture_probe)
+		_check(int(transport_target.call("get_bond_progress")) == 1, "One Lumen offering calms the wild Mossback for capture")
+		_check(is_equal_approx(float(transport_target.get("_health")), 3.0), "Non-lethal capture target remains at full health")
+		capture_probe.set("_nearest_interactable", transport_target)
+		capture_probe.call("try_capture_or_release")
+		_check(bool(capture_probe.call("has_carried_creature")), "Calm wild creature is secured in the player's Field Capsule")
+		_check(int(capture_probe.call("get_resource_count", "quartz")) == 0, "Successful capture consumes one Quartz stabilizer")
+		_check(bool(world.call("is_creature_origin_suppressed", "smoke_test:transport_mossback")), "Captured creature is suppressed at its original habitat")
+		_check(not bool(world.call("is_creature_tamed", "smoke_test:transport_mossback")), "Transport capture does not mark a creature as a bonded companion")
+		_check(str(capture_probe.call("get_carried_creature_record").get("species_id", "")) == "mossback", "Field Capsule retains the captured species record")
+		capture_probe.global_position = creature.global_position + Vector3(0.0, 0.0, 3.2)
+		capture_probe.set("_camera_pivot", Node3D.new())
+		capture_probe.call("try_capture_or_release")
+		_check(not bool(capture_probe.call("has_carried_creature")), "Release action empties the Field Capsule after safe relocation")
+		var relocated_world_position: Vector3 = world.call("get_safe_creature_release_position", "mossback", creature.global_position)
+		var destination_chunk := Vector2i(floori(relocated_world_position.x / 64.0), floori(relocated_world_position.z / 64.0))
+		var relocated_spawns: Array = world.call("get_chunk_transported_creature_spawns", destination_chunk, 64.0)
+		_check(relocated_spawns.size() == 1, "Released creature appears in its destination chunk spawn list")
+		if not relocated_spawns.is_empty():
+			_check(str(relocated_spawns[0].get("id", "")) == "smoke_test:transport_mossback", "Relocated creature keeps its stable wildlife ID")
+			_check(str(relocated_spawns[0].get("species", "")) == "mossback", "Relocated creature keeps its species")
+		_check(int(world.call("get_transported_creature_count")) == 1, "World session tracks the relocated creature record")
+
+
 	print("CREATURE ECOLOGY SMOKE TEST: %d checks passed, %d failed." % [_checks_passed, _failures.size()])
 	for failure in _failures:
 		push_error(failure)

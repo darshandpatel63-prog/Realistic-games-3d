@@ -28,6 +28,8 @@ var _head_pivot: Node3D
 var _arm_pivots: Array[Node3D] = []
 var _leg_pivots: Array[Node3D] = []
 var _hud: Node
+var _world_source: Node
+var _carried_creature_record: Dictionary = {}
 var _mobile_move_vector := Vector2.ZERO
 var _mobile_sprinting := false
 var _jump_buffer := 0.0
@@ -52,6 +54,11 @@ func set_hud(hud: Node) -> void:
 	_hud = hud
 	if is_instance_valid(_hud) and _hud.has_method("set_inventory_status"):
 		_hud.call("set_inventory_status", _format_resource_inventory())
+	_update_capsule_action_label()
+
+
+func set_world_source(world_source: Node) -> void:
+	_world_source = world_source
 
 
 func notify_resource_collected(resource_kind: String, display_name: String, quantity: int) -> void:
@@ -123,6 +130,86 @@ func notify_companion_command(creature_name: String, following: bool) -> void:
 	if is_instance_valid(_hud):
 		var command_status := "FOLLOWING YOU" if following else "STAYING HERE"
 		_hud.call("show_message", "COMPANION %s  /  %s" % [creature_name.to_upper(), command_status])
+
+
+func can_carry_creature() -> bool:
+	return _carried_creature_record.is_empty()
+
+
+func has_carried_creature() -> bool:
+	return not _carried_creature_record.is_empty()
+
+
+func get_carried_creature_record() -> Dictionary:
+	return _carried_creature_record.duplicate(true)
+
+
+func notify_creature_captured(record: Dictionary) -> void:
+	if not can_carry_creature() or record.is_empty():
+		return
+	_carried_creature_record = record.duplicate(true)
+	_update_capsule_action_label()
+	if is_instance_valid(_hud):
+		_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(record.get("display_name", "CREATURE")).to_upper())
+		_hud.call("show_message", "%s SECURED  /  NON-LETHAL CAPSULE ACTIVE" % str(record.get("display_name", "CREATURE")).to_upper())
+
+
+func notify_capture_blocked(reason: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "FIELD CAPSULE  /  " + reason.to_upper())
+
+
+func _update_capsule_action_label() -> void:
+	if is_instance_valid(_hud) and _hud.has_method("set_capsule_action_label"):
+		_hud.call("set_capsule_action_label", "RELEASE" if has_carried_creature() else "CAPSULE")
+
+
+func try_capture_or_release() -> void:
+	if has_carried_creature():
+		if not is_instance_valid(_world_source) or not _world_source.has_method("release_captured_creature"):
+			notify_capture_blocked("The transport system is unavailable.")
+			return
+		var release_position := _get_capsule_release_position()
+		if release_position == Vector3.ZERO:
+			notify_capture_blocked("No safe habitat nearby. Move to suitable ground before release.")
+			return
+		var creature_id := str(_carried_creature_record.get("id", ""))
+		if bool(_world_source.call("release_captured_creature", creature_id, release_position)):
+			var released_name := str(_carried_creature_record.get("display_name", "CREATURE"))
+			_carried_creature_record.clear()
+			_update_capsule_action_label()
+			if is_instance_valid(_hud):
+				_hud.call("set_creature_status", "FIELD CAPSULE  /  EMPTY")
+				_hud.call("show_message", "%s RELEASED  /  RELOCATION RECORDED" % released_name.to_upper())
+		else:
+			notify_capture_blocked("Release failed. The capsule remains sealed.")
+		return
+	if not is_instance_valid(_nearest_interactable):
+		_scan_for_interactable()
+	if not is_instance_valid(_nearest_interactable):
+		notify_capture_blocked("Move close to a calm wild creature first.")
+		return
+	if global_position.distance_to(_nearest_interactable.global_position) > _get_interactable_range(_nearest_interactable):
+		notify_capture_blocked("Move closer to the creature.")
+		return
+	if _nearest_interactable.has_method("capture_for_transport"):
+		_nearest_interactable.call("capture_for_transport", self)
+	else:
+		notify_capture_blocked("The Field Capsule only secures wild herbivores.")
+
+
+func _get_capsule_release_position() -> Vector3:
+	var forward := Vector3.FORWARD
+	if is_instance_valid(_camera_pivot):
+		forward = -_camera_pivot.global_basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var desired := global_position + forward * 3.2
+	if is_instance_valid(_world_source) and _world_source.has_method("get_safe_creature_release_position"):
+		return _world_source.call("get_safe_creature_release_position", str(_carried_creature_record.get("species_id", "mossback")), desired)
+	return Vector3.ZERO
 
 
 func get_resource_count(resource_kind: String) -> int:
@@ -329,6 +416,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_C:
+		try_capture_or_release()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(event.relative * mouse_sensitivity)
 	elif event is InputEventScreenDrag:

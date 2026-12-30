@@ -23,6 +23,7 @@ func _ready() -> void:
 	var player = PlayerControllerScript.new()
 	player.name = "Player"
 	add_child(player)
+	player.set_world_source(world)
 	player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
 	world.set_streaming_target(player)
 	environment_controller.set_follow_target(player)
@@ -42,6 +43,7 @@ func _ready() -> void:
 	hud.movement_changed.connect(player.set_mobile_movement)
 	hud.jump_requested.connect(player.request_jump)
 	hud.interact_requested.connect(player.try_interact)
+	hud.capsule_action_requested.connect(player.try_capture_or_release)
 	hud.sprint_changed.connect(player.set_mobile_sprinting)
 	hud.view_toggle_requested.connect(player.toggle_camera_mode)
 	hud.sensitivity_step_requested.connect(player.adjust_look_sensitivity)

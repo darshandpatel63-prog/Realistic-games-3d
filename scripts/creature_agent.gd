@@ -124,6 +124,8 @@ func _exit_tree() -> void:
 func get_interaction_label() -> String:
 	if _is_tamed:
 		return "Ask %s to follow" % _species_name if _companion_stays else "Ask %s to stay" % _species_name
+	if _bond_progress > 0 and _calm_timer > 0.0:
+		return "Calm %s  /  CAPSULE to carry" % _species_name
 	return "Offer Lumen Crystal to %s (%d/%d)" % [_species_name, _bond_progress, _bond_required]
 
 
@@ -215,6 +217,53 @@ func interact(actor: Node) -> void:
 
 	if actor.has_method("notify_creature_bond_progress"):
 		actor.call("notify_creature_bond_progress", _species_name, _bond_progress, _bond_required)
+
+
+func capture_for_transport(actor: Node) -> bool:
+	if not is_instance_valid(actor) or not is_instance_valid(_world):
+		return false
+	if _is_dead or _is_tamed:
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "Bonded or unavailable creatures cannot be captured.")
+		return false
+	if _bond_progress <= 0 or _calm_timer <= 0.0:
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "Offer a Lumen Crystal first and capture the creature while it is calm.")
+		return false
+	if not actor.has_method("can_carry_creature") or not bool(actor.call("can_carry_creature")):
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "Your Field Capsule is already carrying a creature.")
+		return false
+	if not actor.has_method("get_resource_count") or int(actor.call("get_resource_count", "quartz")) < 1:
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "The Field Capsule needs 1 Quartz to stabilize.")
+		return false
+	if not actor.has_method("consume_resource") or not actor.has_method("notify_creature_captured"):
+		return false
+	if not _world.has_method("register_captured_creature"):
+		return false
+	if not bool(actor.call("consume_resource", "quartz", 1)):
+		return false
+	var captured_position := global_position
+	var registered := bool(_world.call("register_captured_creature", wildlife_id, _species_id, _species_name, captured_position))
+	if not registered:
+		if actor.has_method("notify_resource_collected"):
+			actor.call("notify_resource_collected", "quartz", "Quartz", 1)
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "This creature is already in the Field Capsule registry.")
+		return false
+	actor.call("notify_creature_captured", {
+		"id": wildlife_id,
+		"species_id": _species_id,
+		"display_name": _species_name,
+		"origin_position": captured_position
+	})
+	remove_from_group("interactable")
+	var owning_chunk := get_parent()
+	if is_instance_valid(owning_chunk):
+		owning_chunk.remove_child(self)
+	queue_free()
+	return true
 
 
 func _apply_bonded_marker() -> void:

@@ -73,6 +73,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - Lumen-based taming: Mossbacks bond after two Lumen Crystal offerings; Ridgehorns need three. Each offering briefly calms a partially bonded wild creature, giving the player a short window to approach again.
 - Bonded companions receive a small generated glowing sigil, follow the player within their owning terrain chunk, ignore normal herd/predator targeting, and are restored as bonded when that chunk is streamed again during the same game session.
 - Interacting with a bonded companion toggles its command between FOLLOW and STAY. The prompt changes to show the next available command, and the HUD confirms the selected order; a recreated companion defaults to FOLLOW.
+- A calm wild herbivore can be secured non-lethally in a one-creature Field Capsule after one Lumen Crystal calms it; one Quartz stabilizes the capsule. The player can carry one creature and release it only in a suitable species habitat. Relocated IDs suppress their original habitat spawn and are recreated in the destination chunk during the same session.
 - Player inventory now supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. Bonded-creature records are held by WorldBuilder for the current run only.
 - Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
@@ -85,7 +86,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add Lumen Crystal-based trust/taming for Mossback (2 offerings) and Ridgehorn (3 offerings), short calm windows, generated bond sigil, and within-chunk companion follow.
 - [x] Restore bonded status from stable creature IDs when a terrain chunk is recreated in the same game session; bonded companions are not predator prey.
 - [x] Add interaction-based Follow/Stay commands with contextual prompts and HUD confirmation for bonded companions.
-- [ ] Add non-lethal capture/transport tools, companion training, cross-chunk companion travel, and persistent save data across app restarts.
+- [x] Add non-lethal one-creature Field Capsule capture, Quartz stabilization, safe habitat release, and same-session relocation records.
+- [ ] Add companion training, cross-chunk companion travel, and persistent save data across app restarts.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting
