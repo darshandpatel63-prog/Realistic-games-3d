@@ -18,6 +18,7 @@ var _foliage_material: ShaderMaterial
 var _nature_assets: Dictionary = {}
 var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
+var _discovered_creatures: Dictionary = {}
 
 func build_world() -> void:
 	_configure_noise()
@@ -151,6 +152,73 @@ func get_chunk_wildlife_spawns(coordinate: Vector2i, chunk_size: float) -> Array
 		})
 
 	return spawns
+
+
+func get_chunk_creature_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 6151 + coordinate.y * 7919 + 480281
+	rng.seed = int(abs(seed_value))
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	var regional_moisture := (_detail_noise.get_noise_2d(origin_x * 0.31 + 381.0, origin_z * 0.31 - 147.0) + 1.0) * 0.5
+	if rng.randf() > clampf(0.28 + regional_moisture * 0.36, 0.28, 0.64):
+		return spawns
+
+	for attempt in range(12):
+		var local_x := rng.randf_range(9.0, chunk_size - 9.0)
+		var local_z := rng.randf_range(9.0, chunk_size - 9.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 34.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 20.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		if height < 0.0 or height > 27.0:
+			continue
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		if temperature < 9.0 or temperature > 30.0:
+			continue
+		var moisture := (_detail_noise.get_noise_2d(world_x * 0.52 + 381.0, world_z * 0.52 - 147.0) + 1.0) * 0.5
+		if moisture < 0.22:
+			continue
+		var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+		if maxf(slope_x, slope_z) > 4.2:
+			continue
+
+		spawns.append({
+			"id": "%d:%d:mossback:0" % [coordinate.x, coordinate.y],
+			"species": "mossback",
+			"seed": rng.randi(),
+			"local_position": Vector3(local_x, height, local_z)
+		})
+		break
+
+	return spawns
+
+
+func discover_creature(species_id: String, display_name: String) -> bool:
+	if species_id.is_empty() or display_name.is_empty():
+		return false
+	if _discovered_creatures.has(species_id):
+		return false
+	_discovered_creatures[species_id] = display_name
+	return true
+
+
+func get_discovered_creature_count() -> int:
+	return _discovered_creatures.size()
+
+
+func get_discovered_creature_names() -> Array[String]:
+	var names: Array[String] = []
+	for species_id in _discovered_creatures:
+		names.append(str(_discovered_creatures[species_id]))
+	names.sort()
+	return names
 
 func mark_resource_collected(resource_id: String) -> void:
 	if not resource_id.is_empty():
