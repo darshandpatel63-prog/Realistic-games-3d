@@ -11,7 +11,7 @@ RIFTBOUND's build pipeline is intentionally **manual-only**. It does not run on 
 | Linux | x86_64 executable ZIP | Linux executable is marked executable before packaging. |
 | All | All three outputs | Three jobs can run in parallel. |
 
-Godot export presets live in the repository root at `export_presets.cfg`. The engine and export templates are pinned to Godot 4.8.0 in the workflow. Android uses Java 17 and an Android SDK configured on the runner. The Android SDK setup action is v4 and installs only `platform-tools`; it does not request Google's removed legacy `tools` package.
+Godot export presets live in the repository root at `export_presets.cfg`. The engine and export templates are pinned to Godot 4.8.0 in the workflow. Android uses Java 17 and an Android SDK configured on the runner. GitHub actions are refreshed to checkout v7, setup-java v6, setup-android v4, and upload-artifact v7. The Android SDK setup action is v4 and installs only `platform-tools`; it does not request Google's removed legacy `tools` package.
 
 ## Run it manually from GitHub on Android
 
