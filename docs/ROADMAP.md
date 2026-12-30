@@ -51,7 +51,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Interact to collect minerals into a session resource pouch, with live HUD totals.
 - [x] Keep collected node IDs in the active world session so chunk unload/reload does not recreate collected nodes.
 - [x] Stream shared-MultiMesh pine/broadleaf foliage and rocks per chunk, with temperature/moisture-driven species and tint variation.
-- [ ] Ambient wildlife and environmental audio generated or authored without imported 3D models.
+- [x] Deterministic chunk-based songbird wildlife with code-generated flying visuals and spatial chirps.
+- [x] Procedural wind, forest, and rain ambience with weather/daylight-aware volume transitions; no imported audio files.
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
 ## Phase 05 — Creatures and ecology
