@@ -102,18 +102,34 @@ func _run() -> void:
 		)
 		chunk.add_child(creature)
 
+		var herd_peer_position: Vector3 = first_spawn.get("local_position", Vector3.ZERO)
+		var herd_peer_offset := -4.0 if herd_peer_position.x > 51.0 else 4.0
+		herd_peer_position.x = clampf(herd_peer_position.x + herd_peer_offset, 9.0, 55.0)
+		var herd_peer = CreatureAgentScript.new()
+		herd_peer.call(
+			"configure",
+			"smoke_test:mossback_peer",
+			herd_peer_position,
+			18422,
+			world,
+			player_target,
+			"mossback",
+			herd_manager
+		)
+		chunk.add_child(herd_peer)
+
 		var ridgehorn_position: Vector3 = first_spawn.get("local_position", Vector3.ZERO)
-		ridgehorn_position.x = clampf(ridgehorn_position.x + 4.0, 9.0, 55.0)
+		var ridgehorn_offset := -8.0 if ridgehorn_position.z > 47.0 else 8.0
+		ridgehorn_position.z = clampf(ridgehorn_position.z + ridgehorn_offset, 9.0, 55.0)
 		var ridgehorn = CreatureAgentScript.new()
 		ridgehorn.call(
 			"configure",
 			"smoke_test:ridgehorn",
 			ridgehorn_position,
-			18422,
+			18423,
 			world,
 			player_target,
-			"ridgehorn",
-			herd_manager
+			"ridgehorn"
 		)
 		chunk.add_child(ridgehorn)
 		await process_frame
@@ -129,7 +145,7 @@ func _run() -> void:
 			float(ridgehorn.call("get_interaction_range")) > float(ridgehorn.get("alert_radius")),
 			"Ridgehorn observation range is longer than its flee alert radius"
 		)
-		_check(int(herd_manager.call("get_member_count")) == 2, "Chunk herd coordinator registers both creatures")
+		_check(int(herd_manager.call("get_member_count")) == 2, "Chunk herd coordinator registers the Mossback pair")
 
 		var interaction_probe = PlayerControllerScript.new()
 		interaction_probe.global_position = creature.global_position + Vector3(10.0, 0.0, 0.0)
@@ -155,7 +171,7 @@ func _run() -> void:
 		player_target.global_position = creature.global_position + Vector3(3.0, 0.0, 0.0)
 		creature.call("_update_behavior", 0.016)
 		_check(int(creature.get("_state")) == 2, "Mossback enters flee state when the player approaches")
-		_check(int(ridgehorn.get("_state")) == 2, "Nearby Ridgehorn reacts to the herd alarm")
+		_check(int(herd_peer.get("_state")) == 2, "Nearby Mossback herd member reacts to the herd alarm")
 
 	print("CREATURE ECOLOGY SMOKE TEST: %d checks passed, %d failed." % [_checks_passed, _failures.size()])
 	for failure in _failures:
