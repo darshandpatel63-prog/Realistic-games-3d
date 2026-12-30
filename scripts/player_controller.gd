@@ -130,7 +130,7 @@ func try_interact() -> void:
 	if not is_instance_valid(_nearest_interactable):
 		_scan_for_interactable()
 	if is_instance_valid(_nearest_interactable):
-		if global_position.distance_to(_nearest_interactable.global_position) <= 4.6:
+		if global_position.distance_to(_nearest_interactable.global_position) <= _get_interactable_range(_nearest_interactable):
 			if _nearest_interactable.has_method("interact"):
 				_nearest_interactable.call("interact", self)
 				_update_prompt()
@@ -415,14 +415,22 @@ func _update_camera_collision(delta: float) -> void:
 	var sprint_fov := 3.0 if (_mobile_sprinting or Input.is_action_pressed("sprint")) else 0.0
 	_camera.fov = lerpf(_camera.fov, base_fov + sprint_fov * speed_ratio, smoothing)
 
+func _get_interactable_range(interactable: Node3D) -> float:
+	var interaction_range := 4.6
+	if is_instance_valid(interactable) and interactable.has_method("get_interaction_range"):
+		interaction_range = float(interactable.call("get_interaction_range"))
+	return clampf(interaction_range, 0.5, 25.0)
+
+
 func _scan_for_interactable() -> void:
 	_nearest_interactable = null
-	var nearest_distance := 4.6
+	var nearest_distance := INF
 	for candidate in get_tree().get_nodes_in_group("interactable"):
 		if not candidate is Node3D:
 			continue
+		var interaction_range := _get_interactable_range(candidate)
 		var distance := global_position.distance_to(candidate.global_position)
-		if distance < nearest_distance:
+		if distance <= interaction_range and distance < nearest_distance:
 			nearest_distance = distance
 			_nearest_interactable = candidate
 	_update_prompt()
