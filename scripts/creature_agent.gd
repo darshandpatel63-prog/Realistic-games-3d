@@ -42,6 +42,10 @@ func configure(
 	_state_timer = _rng.randf_range(1.5, 4.0)
 
 
+func set_player_target(player_target: Node3D) -> void:
+	_player_target = player_target
+
+
 func _ready() -> void:
 	add_to_group("interactable")
 	_build_visuals()
@@ -356,7 +360,6 @@ func _update_animation(delta: float) -> void:
 	var moving := _state == Behavior.ROAM or _state == Behavior.FLEE
 	var gait_speed := 8.0 if _state == Behavior.FLEE else 3.8
 	var gait_strength := 0.78 if _state == Behavior.FLEE else 0.26
-	_clock += delta * 0.0
 	var gait := sin(_clock * gait_speed + _gait_phase) * gait_strength if moving else 0.0
 	for index in range(_leg_pivots.size()):
 		var phase_offset := 0.0 if index == 0 or index == 3 else PI
