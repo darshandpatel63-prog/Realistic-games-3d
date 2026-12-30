@@ -58,6 +58,10 @@ func get_interaction_label() -> String:
 	return "Observe Mossback"
 
 
+func get_interaction_range() -> float:
+	return 16.0
+
+
 func interact(actor: Node) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_world):
 		return
