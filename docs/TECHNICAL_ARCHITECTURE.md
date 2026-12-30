@@ -1,0 +1,83 @@
+# Technical Architecture
+
+## Product target
+
+RIFTBOUND is a 3D open-world game targeting Android and desktop PC. The first builds prioritize stable frame time, responsive controls, readable silhouettes, and atmosphere over raw polygon count.
+
+## Engine and language decisions
+
+### Core runtime
+- **Godot 4.8 stable** is the engine and scene/runtime foundation.
+- **GDScript** is the initial gameplay and orchestration language. It is native to Godot, fast to iterate, and avoids adding a .NET runtime to the first Android build.
+- **Godot Mobile renderer** is the initial rendering path. Keep shaders and materials portable; profile real Android devices before increasing effects.
+
+### Native and platform languages
+These are deliberate extension points, not a requirement to make every system polyglot:
+
+- **Rust:** candidate for CPU-heavy procedural world generation, deterministic simulation, or data processing through a Godot GDExtension after profiling.
+- **C++:** candidate for engine-level GDExtension work or specialized high-performance systems when Rust or GDScript is not the better fit.
+- **C#:** optional future route for selected gameplay or editor tools if a concrete benefit justifies the .NET runtime and Android export complexity.
+- **Kotlin:** Android-specific integration such as platform services or native Android plugins when the Godot API does not cover a requirement.
+- **Dart:** optional companion tooling only; it is not part of the 3D runtime.
+- **C:** only for a tightly scoped native library with a clear ABI and measurable need.
+
+Do not duplicate gameplay systems across GDScript, C#, Rust, and C++. One system must have one authoritative implementation.
+
+## Code-generated asset policy
+
+No external 3D models, model packs, or mandatory remote asset downloads are allowed in the core game. Source geometry is produced in-repository using:
+- ArrayMesh and procedural vertex/index buffers for terrain and generated geometry.
+- PrimitiveMesh types for initial props, characters, rocks, and architecture.
+- MultiMeshInstance3D for repeated vegetation and debris.
+- StandardMaterial3D and ShaderMaterial for PBR-like surfaces and visual effects.
+- Procedural rigs and animation curves for characters and creatures.
+- Generated collision shapes that match the visible world.
+
+Generated meshes may be serialized or cached later to reduce load time, but the generator and parameters remain version-controlled.
+
+## World architecture
+
+1. **World seed:** one reproducible seed controls terrain, biome distribution, resource placement, and procedural variation.
+2. **Chunk manager:** future world regions are divided into streamable chunks with explicit lifecycle states.
+3. **Generation jobs:** heavy generation is split into bounded tasks; scene-tree mutations happen safely on the main thread.
+4. **LOD:** terrain and vegetation detail reduce with distance.
+5. **Simulation radius:** expensive NPC and creature logic runs near the player; distant agents use simplified simulation.
+6. **Persistence:** save player state and world deltas separately from immutable seed-generated data.
+
+## Rendering and performance
+
+- Prefer instanced geometry over one Node3D per plant or stone.
+- Avoid real-time shadows on every small prop.
+- Use distance culling and conservative visibility ranges.
+- Keep material count low and batch repeated surfaces.
+- Use compressed, generated data where it reduces memory without making world generation nondeterministic.
+- Maintain mobile quality tiers: Low, Balanced, and High.
+- Set measurable budgets after profiling on actual devices; do not claim a frame rate without a test.
+
+## Gameplay modules
+
+Keep modules independent and data-driven:
+- Player movement, camera, and input.
+- Interaction and world objects.
+- Terrain, biomes, and streaming.
+- Creature ecology and companion progression.
+- Survival, inventory, crafting, and farming.
+- Building and settlement simulation.
+- Vehicle and spacecraft physics.
+- Mission, narrative, and progression.
+- Save/load and options.
+- Optional networking.
+
+## Testing gates
+
+Every phase should include:
+- Project opens in the pinned Godot stable version.
+- Main scene starts without script/parser errors.
+- No missing required resource paths.
+- Input and interaction smoke tests.
+- Android export/import check when Android-facing code changes.
+- Performance sampling on a physical target device before increasing world complexity.
+
+## Current prototype limitations
+
+The initial frontier is a single generated terrain region, not yet a streamed infinite world. The character is a code-generated placeholder mesh, not a final animated human model. Mobile touch movement and actions are scaffolded, but camera feel, UI scaling, and device performance still need physical-device validation.
