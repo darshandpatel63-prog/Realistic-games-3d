@@ -8,6 +8,8 @@ extends CharacterBody3D
 @export var mouse_sensitivity: float = 0.0025
 
 var _camera_pivot: Node3D
+var _camera: Camera3D
+var _is_first_person := false
 var _visual_root: Node3D
 var _hud: Node
 var _mobile_move_vector := Vector2.ZERO
@@ -31,6 +33,20 @@ func set_mobile_movement(value: Vector2) -> void:
 
 func set_mobile_sprinting(value: bool) -> void:
 	_mobile_sprinting = value
+
+func toggle_camera_mode() -> void:
+	_is_first_person = not _is_first_person
+	_visual_root.visible = not _is_first_person
+	if _is_first_person:
+		_camera.position = Vector3(0.0, 0.12, 0.02)
+		_camera.fov = 82.0
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "FIRST-PERSON VIEW")
+	else:
+		_camera.position = Vector3(0.0, 2.45, 6.7)
+		_camera.fov = 72.0
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "THIRD-PERSON VIEW")
 
 func request_jump() -> void:
 	_jump_buffer = 0.18
@@ -126,14 +142,14 @@ func _build_camera() -> void:
 	_camera_pivot.rotation.x = deg_to_rad(-17.0)
 	add_child(_camera_pivot)
 
-	var camera := Camera3D.new()
-	camera.name = "ThirdPersonCamera"
-	camera.position = Vector3(0.0, 2.45, 6.7)
-	camera.fov = 72.0
-	camera.near = 0.08
-	camera.far = 260.0
-	_camera_pivot.add_child(camera)
-	camera.current = true
+	_camera = Camera3D.new()
+	_camera.name = "PlayerCamera"
+	_camera.position = Vector3(0.0, 2.45, 6.7)
+	_camera.fov = 72.0
+	_camera.near = 0.08
+	_camera.far = 260.0
+	_camera_pivot.add_child(_camera)
+	_camera.current = true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -157,6 +173,8 @@ func _rotate_camera(motion: Vector2) -> void:
 	)
 
 func _physics_process(delta: float) -> void:
+	if Input.is_action_just_pressed("toggle_camera"):
+		toggle_camera_mode()
 	_interactable_scan_timer -= delta
 	if _interactable_scan_timer <= 0.0:
 		_interactable_scan_timer = 0.16
