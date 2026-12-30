@@ -2,6 +2,7 @@ extends SceneTree
 
 const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
+const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 
 var _checks_passed := 0
@@ -29,13 +30,22 @@ func _run() -> void:
 			var generated: Array = world.call("get_chunk_creature_spawns", coordinate, 64.0)
 			var repeated: Array = world.call("get_chunk_creature_spawns", coordinate, 64.0)
 			_check(generated == repeated, "Creature spawn is deterministic for chunk %s" % [coordinate])
-			_check(generated.size() <= 1, "Mossback density is bounded to one per chunk %s" % [coordinate])
+			_check(generated.size() <= 2, "Creature group density is bounded to two per chunk %s" % [coordinate])
 
+			var chunk_species := ""
+			var first_group_position := Vector3.ZERO
 			for spawn in generated:
 				var creature_id := str(spawn.get("id", ""))
+				var species_id := str(spawn.get("species", ""))
 				_check(not creature_id.is_empty(), "Spawn has a stable creature ID")
 				_check(not seen_ids.has(creature_id), "Creature IDs are unique across sampled chunks")
+				_check(species_id in ["mossback", "ridgehorn"], "Spawn uses a known creature species")
 				seen_ids[creature_id] = true
+
+				if chunk_species.is_empty():
+					chunk_species = species_id
+				else:
+					_check(chunk_species == species_id, "One chunk group contains one species")
 
 				var local_position: Vector3 = spawn.get("local_position", Vector3.ZERO)
 				var world_x := float(coordinate.x) * 64.0 + local_position.x
@@ -43,16 +53,28 @@ func _run() -> void:
 				var anchor_distance := Vector2(world_x - 42.0, world_z + 52.0).length()
 				_check(Vector2(world_x, world_z).length() >= 34.0, "Spawn avoids the protected player start")
 				_check(anchor_distance >= 20.0, "Spawn avoids the Rift Anchor clearing")
-				_check(local_position.y >= 0.0 and local_position.y <= 27.0, "Spawn elevation is in Mossback habitat range")
 				_check(local_position.x >= 9.0 and local_position.x <= 55.0, "Spawn stays within chunk X bounds")
 				_check(local_position.z >= 9.0 and local_position.z <= 55.0, "Spawn stays within chunk Z bounds")
+
+				var temperature := float(world.call("get_temperature_celsius", world_x, local_position.y, world_z))
+				if species_id == "ridgehorn":
+					_check(local_position.y >= 12.0 and local_position.y <= 48.0, "Ridgehorn uses highland elevation")
+					_check(temperature >= 2.0 and temperature <= 24.0, "Ridgehorn uses cool highland temperature")
+				else:
+					_check(local_position.y >= -0.1 and local_position.y <= 32.0, "Mossback uses lowland elevation")
+					_check(temperature >= 7.0 and temperature <= 31.0, "Mossback uses temperate habitat")
+
+				if generated.size() > 1:
+					if first_group_position == Vector3.ZERO:
+						first_group_position = local_position
+					_check(local_position.distance_to(generated[0].get("local_position", Vector3.ZERO)) <= 9.0, "Group members spawn close enough for herd response")
 
 				total_spawns += 1
 				if first_spawn.is_empty():
 					first_spawn = spawn
 					first_coordinate = coordinate
 
-	_check(total_spawns > 0, "Sampled world contains at least one valid Mossback habitat")
+	_check(total_spawns > 0, "Sampled world contains at least one valid creature habitat")
 
 	if not first_spawn.is_empty():
 		var chunk := Node3D.new()
@@ -63,6 +85,10 @@ func _run() -> void:
 		player_target.position = Vector3(800.0, 80.0, 800.0)
 		root.add_child(player_target)
 
+		var herd_manager = CreatureHerdScript.new()
+		herd_manager.name = "SmokeTestHerd"
+		chunk.add_child(herd_manager)
+
 		var creature = CreatureAgentScript.new()
 		creature.call(
 			"configure",
@@ -70,33 +96,66 @@ func _run() -> void:
 			first_spawn.get("local_position", Vector3.ZERO),
 			18421,
 			world,
-			player_target
+			player_target,
+			"mossback",
+			herd_manager
 		)
 		chunk.add_child(creature)
+
+		var ridgehorn_position: Vector3 = first_spawn.get("local_position", Vector3.ZERO)
+		ridgehorn_position.x = clampf(ridgehorn_position.x + 4.0, 9.0, 55.0)
+		var ridgehorn = CreatureAgentScript.new()
+		ridgehorn.call(
+			"configure",
+			"smoke_test:ridgehorn",
+			ridgehorn_position,
+			18422,
+			world,
+			player_target,
+			"ridgehorn",
+			herd_manager
+		)
+		chunk.add_child(ridgehorn)
 		await process_frame
 
 		_check(creature.is_in_group("interactable"), "Mossback joins the existing interaction group")
-		_check(creature.call("get_interaction_label") == "Observe Mossback", "Mossback exposes an observation prompt")
+		_check(creature.call("get_interaction_label") == "Observe Mossback", "Mossback exposes its observation prompt")
+		_check(ridgehorn.call("get_interaction_label") == "Observe Ridgehorn", "Ridgehorn exposes its own observation prompt")
 		_check(
 			float(creature.call("get_interaction_range")) > float(creature.get("alert_radius")),
-			"Observation range is longer than the flee alert radius"
+			"Mossback observation range is longer than its flee alert radius"
 		)
+		_check(
+			float(ridgehorn.call("get_interaction_range")) > float(ridgehorn.get("alert_radius")),
+			"Ridgehorn observation range is longer than its flee alert radius"
+		)
+		_check(int(herd_manager.call("get_member_count")) == 2, "Chunk herd coordinator registers both creatures")
 
 		var interaction_probe = PlayerControllerScript.new()
 		interaction_probe.global_position = creature.global_position + Vector3(10.0, 0.0, 0.0)
 		interaction_probe.set("_nearest_interactable", creature)
 		_check(
 			is_equal_approx(float(interaction_probe.call("_get_interactable_range", creature)), 16.0),
-			"Player controller reads per-object interaction range"
+			"Player controller reads Mossback observation range"
 		)
 		interaction_probe.call("try_interact")
-		_check(int(world.call("get_discovered_creature_count")) == 1, "Observation creates one Field Notes record")
+		_check(int(world.call("get_discovered_creature_count")) == 1, "Mossback observation creates one Field Notes record")
 		interaction_probe.call("try_interact")
 		_check(int(world.call("get_discovered_creature_count")) == 1, "Repeat observation does not duplicate a species record")
+
+		interaction_probe.global_position = ridgehorn.global_position + Vector3(12.0, 0.0, 0.0)
+		interaction_probe.set("_nearest_interactable", ridgehorn)
+		_check(
+			is_equal_approx(float(interaction_probe.call("_get_interactable_range", ridgehorn)), 20.0),
+			"Player controller reads Ridgehorn observation range"
+		)
+		interaction_probe.call("try_interact")
+		_check(int(world.call("get_discovered_creature_count")) == 2, "Ridgehorn gets a separate Field Notes record")
 
 		player_target.global_position = creature.global_position + Vector3(3.0, 0.0, 0.0)
 		creature.call("_update_behavior", 0.016)
 		_check(int(creature.get("_state")) == 2, "Mossback enters flee state when the player approaches")
+		_check(int(ridgehorn.get("_state")) == 2, "Nearby Ridgehorn reacts to the herd alarm")
 
 	print("CREATURE ECOLOGY SMOKE TEST: %d checks passed, %d failed." % [_checks_passed, _failures.size()])
 	for failure in _failures:
