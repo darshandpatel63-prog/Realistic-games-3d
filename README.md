@@ -16,7 +16,7 @@ A code-first, semi-realistic 3D open-world universe built in one repository. The
 The first vertical slice is a small frontier region containing:
 
 - Deterministic 64m terrain chunks with near/far mesh resolution and vertex-colour biome masks.
-- Instanced code-generated trees and rocks in the starting region.
+- Code-generated pine/broadleaf forests and rocks generated per streamed chunk with deterministic biome/climate variation and MultiMesh batching.
 - Seeded iron ore, quartz, and rare lumen crystal nodes generated inside streamed terrain chunks, collectible with the existing interact action.
 - A session resource pouch with live HUD totals; collections survive chunk unload/reload during the same run but are not yet saved after exit.
 - A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
@@ -55,7 +55,7 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and
 ## Verification status
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
-- Camera ray-query, procedural shaders, streamed chunk wiring, living-environment signals, wind-to-foliage shader parameters, climate calculation wiring, chunk resource spawning, and collection links were checked by repository inspection.
+- Camera ray-query, procedural shaders, streamed chunk wiring, living-environment signals, wind-to-foliage shader parameters, climate calculation wiring, chunk resource spawning, chunk-owned vegetation/rock batching, and collection links were checked by repository inspection.
 - **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. No runtime pass is claimed yet.
 
 ## Development principles
