@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const SurvivalVitalsScript = preload("res://scripts/survival_vitals.gd")
+
 @export_group("Movement")
 @export var walk_speed: float = 5.8
 @export var sprint_speed: float = 8.6
@@ -37,7 +39,10 @@ var _coyote_timer := 0.0
 var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
-var _resource_inventory: Dictionary = {}
+var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3}
+var _survival_vitals
+var _environment_source: Node
+var _vitals_hud_timer := 0.0
 
 func _ready() -> void:
 	floor_snap_length = 0.42
@@ -49,16 +54,22 @@ func _ready() -> void:
 	_build_collision()
 	_build_character_visual()
 	_build_camera()
+	_survival_vitals = SurvivalVitalsScript.new()
 
 func set_hud(hud: Node) -> void:
 	_hud = hud
 	if is_instance_valid(_hud) and _hud.has_method("set_inventory_status"):
 		_hud.call("set_inventory_status", _format_resource_inventory())
 	_update_capsule_action_label()
+	_update_survival_hud(true)
 
 
 func set_world_source(world_source: Node) -> void:
 	_world_source = world_source
+
+
+func set_environment_source(environment_source: Node) -> void:
+	_environment_source = environment_source
 
 
 func get_persistent_state() -> Dictionary:
@@ -73,7 +84,8 @@ func get_persistent_state() -> Dictionary:
 		"first_person": _is_first_person,
 		"mouse_sensitivity": mouse_sensitivity,
 		"resource_inventory": _resource_inventory.duplicate(true),
-		"carried_creature": carried_record
+		"carried_creature": carried_record,
+		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
 	}
 
 
@@ -101,10 +113,18 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal"]:
-			var amount := clampi(int(inventory_value.get(resource_kind, 0)), 0, 1000000)
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "clean_water"]:
+			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
+			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
 				_resource_inventory[resource_kind] = amount
+	else:
+		_resource_inventory["food_ration"] = 3
+		_resource_inventory["clean_water"] = 3
+
+	var survival_value = state.get("survival_vitals", {})
+	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
+		_survival_vitals.load_persistent_state(survival_value)
 
 	_carried_creature_record.clear()
 	var carried_value = state.get("carried_creature", {})
@@ -120,6 +140,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 		if has_carried_creature():
 			_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(_carried_creature_record.get("display_name", "CREATURE")).to_upper())
 	_update_capsule_action_label()
+	_update_survival_hud(true)
 	return true
 
 
@@ -319,6 +340,61 @@ func _get_capsule_release_position() -> Vector3:
 	return Vector3.ZERO
 
 
+func eat_ration() -> void:
+	if int(_resource_inventory.get("food_ration", 0)) < 1:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO FOOD RATIONS  /  GATHER OR CRAFT FOOD")
+		return
+	if not is_instance_valid(_survival_vitals) or not _survival_vitals.consume_ration():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "HUNGER IS ALREADY FULL")
+		return
+	consume_resource("food_ration", 1)
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "FOOD RATION USED  /  HUNGER RESTORED")
+	_update_survival_hud(true)
+
+
+func drink_water() -> void:
+	if int(_resource_inventory.get("clean_water", 0)) < 1:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO CLEAN WATER  /  FIND A SAFE WATER SOURCE")
+		return
+	if not is_instance_valid(_survival_vitals) or not _survival_vitals.drink_clean_water():
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "HYDRATION IS ALREADY FULL")
+		return
+	consume_resource("clean_water", 1)
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "CLEAN WATER USED  /  HYDRATION RESTORED")
+	_update_survival_hud(true)
+
+
+func _update_survival_vitals(delta: float, sprinting: bool, moving: bool) -> void:
+	if not is_instance_valid(_survival_vitals):
+		return
+	var ambient_temperature := 20.0
+	var rain_strength := 0.0
+	var wind_strength := 0.0
+	if is_instance_valid(_environment_source):
+		if _environment_source.has_method("get_current_temperature"):
+			ambient_temperature = float(_environment_source.call("get_current_temperature"))
+		if _environment_source.has_method("get_rain_strength"):
+			rain_strength = float(_environment_source.call("get_rain_strength"))
+		if _environment_source.has_method("get_wind_strength"):
+			wind_strength = float(_environment_source.call("get_wind_strength"))
+	_survival_vitals.update(delta, sprinting, moving, ambient_temperature, rain_strength, wind_strength)
+	_vitals_hud_timer -= delta
+	if _vitals_hud_timer <= 0.0:
+		_vitals_hud_timer = 0.5
+		_update_survival_hud()
+
+
+func _update_survival_hud(_force: bool = false) -> void:
+	if is_instance_valid(_hud) and is_instance_valid(_survival_vitals) and _hud.has_method("set_survival_status"):
+		_hud.call("set_survival_status", _survival_vitals.get_status_text())
+
+
 func get_resource_count(resource_kind: String) -> int:
 	return int(_resource_inventory.get(resource_kind, 0))
 
@@ -328,9 +404,11 @@ func _format_resource_inventory() -> String:
 	var labels := {
 		"iron_ore": "IRON",
 		"quartz": "QUARTZ",
-		"lumen_crystal": "LUMEN"
+		"lumen_crystal": "LUMEN",
+		"food_ration": "RATIONS",
+		"clean_water": "WATER"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "clean_water"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
@@ -527,6 +605,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_capture_or_release()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_T:
 		train_nearest_companion()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_F:
+		eat_ration()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_G:
+		drink_water()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(event.relative * mouse_sensitivity)
 	elif event is InputEventScreenDrag:
@@ -577,8 +659,12 @@ func _physics_process(delta: float) -> void:
 	camera_back = camera_back.normalized()
 	var direction := (camera_right * input_vector.x + camera_back * input_vector.y).normalized()
 
-	var sprinting := Input.is_action_pressed("sprint") or _mobile_sprinting
-	var target_speed := sprint_speed if sprinting else walk_speed
+	var sprint_requested := Input.is_action_pressed("sprint") or _mobile_sprinting
+	var is_moving := direction.length_squared() > 0.001
+	_update_survival_vitals(delta, sprint_requested and is_moving, is_moving)
+	var sprinting := sprint_requested and is_instance_valid(_survival_vitals) and _survival_vitals.can_sprint()
+	var movement_multiplier := _survival_vitals.get_movement_multiplier() if is_instance_valid(_survival_vitals) else 1.0
+	var target_speed := (sprint_speed if sprinting else walk_speed) * movement_multiplier
 	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	var acceleration := ground_acceleration if is_on_floor() else air_acceleration
 	if direction.length_squared() < 0.001:

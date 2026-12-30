@@ -122,6 +122,14 @@ func get_wind_direction() -> Vector2:
 	return _wind_direction
 
 
+func get_current_temperature() -> float:
+	return _get_current_temperature()
+
+
+func get_rain_strength() -> float:
+	return _rain_strength
+
+
 func get_status_text() -> String:
 	var total_minutes := int(floor(_time_of_day * 1440.0))
 	var hour := int(total_minutes / 60) % 24

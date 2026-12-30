@@ -94,9 +94,22 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting
-- Health, stamina, food, hydration, temperature, and equipment.
-- Gathering, mining, fishing, cooking, farming, crafting, and inventory.
-- Reproducible recipes and balanced resource loops.
+
+### Survival core implemented in source; runtime acceptance pending
+- [x] Add a focused `SurvivalVitals` component for Health, Stamina, Hunger, Hydration, and Body Temperature.
+- [x] Drain stamina while sprinting, regenerate it while walking/resting, and prevent sprinting when exhausted or critically dehydrated/starving.
+- [x] Drain hunger and hydration gradually; low reserves reduce movement efficiency and eventually damage health.
+- [x] Derive body-temperature exposure from the live regional temperature, wind, and rain; sustained cold/heat causes health loss.
+- [x] Add three starter food rations and three clean-water portions, with desktop F/G and Android FOOD/WATER consumption controls.
+- [x] Persist all survival vitals and starter consumable inventory in the selected local save slot; grant starter supplies to legacy saves that predate survival data.
+- [x] Add `tests/survival_vitals_smoke.gd` for drain, recovery, consumption, environment exposure, critical penalties, and state persistence.
+
+### Remaining work
+- [ ] Execute survival and persistence smoke tests in a Godot 4.8 validation environment.
+- [ ] Add renewable wild food gathering, safe water sources, containers, and replenishment loops.
+- [ ] Add temperature protection from clothing, shelter, and equipment.
+- [ ] Add mining/gathering progression, fishing, cooking, farming, crafting, and reproducible recipes.
+- [ ] Balance survival drain and recovery rates on an actual Android device.
 
 ## Phase 07 — Building and civilization
 - Modular code-generated building pieces and snap placement.

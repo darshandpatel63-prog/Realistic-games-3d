@@ -87,6 +87,7 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 	player.name = "Player"
 	add_child(player)
 	player.set_world_source(world)
+	player.set_environment_source(environment_controller)
 	if has_saved_game:
 		player.call("load_persistent_state", saved_payload.get("player", {}))
 	else:
@@ -105,6 +106,8 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 	player.set_hud(hud)
 	_save_manager.call("configure", world, player, hud, slot_id)
 	hud.save_requested.connect(func(): _save_manager.call("save_game", true))
+	hud.eat_requested.connect(player.eat_ration)
+	hud.drink_requested.connect(player.drink_water)
 	environment_controller.environment_status_changed.connect(hud.set_environment_status)
 	hud.set_environment_status(environment_controller.get_status_text())
 

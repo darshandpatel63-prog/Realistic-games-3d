@@ -44,6 +44,26 @@ func _run() -> void:
 	var player = PlayerControllerScript.new()
 	root.add_child(player)
 	player.call("set_world_source", world)
+	_check(int(player.call("get_resource_count", "food_ration")) == 3, "New player receives three starter food rations")
+	_check(int(player.call("get_resource_count", "clean_water")) == 3, "New player receives three starter clean-water portions")
+	var consumption_probe = PlayerControllerScript.new()
+	root.add_child(consumption_probe)
+	var consumption_vitals: RefCounted = consumption_probe.get("_survival_vitals")
+	consumption_vitals.call("load_persistent_state", {"hunger": 50.0, "hydration": 50.0})
+	consumption_probe.call("eat_ration")
+	_check(int(consumption_probe.call("get_resource_count", "food_ration")) == 2, "Eating a ration consumes one item from the pouch")
+	_check(is_equal_approx(float(consumption_vitals.call("get_hunger")), 92.0), "Player ration action restores hunger by 42 points")
+	consumption_probe.call("drink_water")
+	_check(int(consumption_probe.call("get_resource_count", "clean_water")) == 2, "Drinking water consumes one clean-water portion")
+	_check(is_equal_approx(float(consumption_vitals.call("get_hydration")), 96.0), "Player water action restores hydration by 46 points")
+	var player_vitals: RefCounted = player.get("_survival_vitals")
+	player_vitals.call("load_persistent_state", {
+		"health": 87.0,
+		"stamina": 42.0,
+		"hunger": 65.0,
+		"hydration": 55.0,
+		"body_temperature": 35.8
+	})
 	player.global_position = Vector3(147.5, 19.0, -68.0)
 	player.rotation.y = 1.2
 	player.call("notify_resource_collected", "quartz", "Quartz", 4)
@@ -146,6 +166,14 @@ func _run() -> void:
 	_check(is_equal_approx(restored_player.rotation.y, 1.2), "Player heading survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "quartz")) == 4, "Quartz inventory survives JSON round-trip")
 	_check(int(restored_player.call("get_resource_count", "lumen_crystal")) == 2, "Lumen inventory survives JSON round-trip")
+	_check(int(restored_player.call("get_resource_count", "food_ration")) == 3, "Food ration inventory survives JSON round-trip")
+	_check(int(restored_player.call("get_resource_count", "clean_water")) == 3, "Clean-water inventory survives JSON round-trip")
+	var restored_vitals: RefCounted = restored_player.get("_survival_vitals")
+	_check(is_equal_approx(float(restored_vitals.call("get_health")), 87.0), "Health survives local save/load")
+	_check(is_equal_approx(float(restored_vitals.call("get_stamina")), 42.0), "Stamina survives local save/load")
+	_check(is_equal_approx(float(restored_vitals.call("get_hunger")), 65.0), "Hunger survives local save/load")
+	_check(is_equal_approx(float(restored_vitals.call("get_hydration")), 55.0), "Hydration survives local save/load")
+	_check(is_equal_approx(float(restored_vitals.call("get_body_temperature")), 35.8), "Core temperature survives local save/load")
 	_check(bool(restored_player.call("has_carried_creature")), "Field Capsule carried state survives JSON round-trip")
 	_check(bool(restored_player.get("_is_first_person")), "Camera mode survives JSON round-trip")
 	var restored_pivot: Node3D = restored_player.get("_camera_pivot")
@@ -153,6 +181,12 @@ func _run() -> void:
 	_check(is_equal_approx(restored_pivot.rotation.y, 0.74), "Camera yaw survives JSON round-trip")
 	var carried_record: Dictionary = restored_player.call("get_carried_creature_record")
 	_check(carried_record.get("origin_position", Vector3.ZERO).distance_to(transport_origin) <= 0.001, "Carried creature origin position is restored as a Vector3")
+
+	var legacy_player = PlayerControllerScript.new()
+	root.add_child(legacy_player)
+	legacy_player.call("load_persistent_state", {"resource_inventory": {"iron_ore": 2}})
+	_check(int(legacy_player.call("get_resource_count", "food_ration")) == 3, "Older saves without survival inventory receive starter rations")
+	_check(int(legacy_player.call("get_resource_count", "clean_water")) == 3, "Older saves without survival inventory receive clean water")
 
 	var corrupt_result: Dictionary = save_manager.call("parse_payload_text", "{not-json")
 	_check(not bool(corrupt_result.get("ok", false)), "Corrupt JSON is rejected without partial loading")

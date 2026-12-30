@@ -11,6 +11,8 @@ signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
 signal save_requested
+signal eat_requested
+signal drink_requested
 
 var _objective_label: Label
 var _prompt_label: Label
@@ -18,6 +20,7 @@ var _message_label: Label
 var _environment_label: Label
 var _inventory_label: Label
 var _creature_label: Label
+var _survival_label: Label
 var _mobile_controls: Node
 var _message_timer := 0.0
 
@@ -37,6 +40,8 @@ func _ready() -> void:
 	mobile_controls.view_toggle_requested.connect(func(): view_toggle_requested.emit())
 	mobile_controls.sensitivity_step_requested.connect(func(step: float): sensitivity_step_requested.emit(step))
 	mobile_controls.save_requested.connect(func(): save_requested.emit())
+	mobile_controls.eat_requested.connect(func(): eat_requested.emit())
+	mobile_controls.drink_requested.connect(func(): drink_requested.emit())
 
 func _build_hud() -> void:
 	var root := Control.new()
@@ -85,6 +90,13 @@ func _build_hud() -> void:
 	_creature_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.68))
 	_creature_label.text = "FIELD NOTES  /  NO SPECIES RECORDED"
 	root.add_child(_creature_label)
+
+	_survival_label = Label.new()
+	_survival_label.position = Vector2(29.0, 163.0)
+	_survival_label.size = Vector2(850.0, 24.0)
+	_survival_label.add_theme_font_size_override("font_size", 11)
+	_survival_label.add_theme_color_override("font_color", Color(0.82, 0.83, 0.68))
+	root.add_child(_survival_label)
 
 	var crosshair := Label.new()
 	crosshair.text = "+"
@@ -139,6 +151,11 @@ func set_training_action_label(value: String) -> void:
 func set_creature_status(value: String) -> void:
 	if is_instance_valid(_creature_label):
 		_creature_label.text = value
+
+
+func set_survival_status(value: String) -> void:
+	if is_instance_valid(_survival_label):
+		_survival_label.text = value
 
 
 func set_environment_status(value: String) -> void:

@@ -9,6 +9,8 @@ signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
 signal save_requested
+signal eat_requested
+signal drink_requested
 
 const JOYSTICK_RADIUS := 68.0
 const PAD_SIZE := Vector2(190.0, 190.0)
@@ -77,6 +79,11 @@ func _create_action_buttons() -> void:
 
 	var save_button := _make_button("SAVE", 204.0, 182.0)
 	save_button.pressed.connect(func(): save_requested.emit())
+
+	var eat_button := _make_button("FOOD", 28.0, 256.0)
+	eat_button.pressed.connect(func(): eat_requested.emit())
+	var drink_button := _make_button("WATER", 116.0, 256.0)
+	drink_button.pressed.connect(func(): drink_requested.emit())
 
 func set_capsule_action_label(value: String) -> void:
 	if is_instance_valid(_capsule_button):
