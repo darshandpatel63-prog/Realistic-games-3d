@@ -52,6 +52,7 @@ func _process(delta: float) -> void:
 	_cloud_amount = lerpf(_cloud_amount, _target_cloud_amount, blend)
 	_rain_strength = lerpf(_rain_strength, _target_rain_strength, blend)
 	_sunlight_factor = lerpf(_sunlight_factor, _target_sunlight_factor, blend)
+	_rain_particles.amount_ratio = _rain_strength
 	_update_environment()
 
 	if is_instance_valid(_follow_target):
