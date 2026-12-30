@@ -357,7 +357,8 @@ func _create_chunk_predators(chunk: Node3D, coordinate: Vector2i, herd_manager: 
 			predator_id,
 			spawn.get("local_position", Vector3.ZERO),
 			int(spawn.get("seed", 1)),
-			herd_manager
+			herd_manager,
+			_world_source
 		)
 		chunk.add_child(predator)
 
