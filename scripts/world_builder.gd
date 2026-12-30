@@ -15,13 +15,13 @@ var _ridge_noise: FastNoiseLite
 var _climate_noise: FastNoiseLite
 var _world_streamer: Node3D
 var _foliage_material: ShaderMaterial
+var _nature_assets: Dictionary = {}
 var _collected_resource_ids: Dictionary = {}
 
 func build_world() -> void:
 	_configure_noise()
 	_create_water()
-	_create_forest()
-	_create_rocks()
+	_create_nature_assets()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -285,55 +285,29 @@ func _create_water() -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 
-func _create_forest() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = world_seed + 480165
-	var locations: Array[Vector3] = []
-	var scales: Array[float] = []
-	var tints: Array[Color] = []
-	var attempts := 0
-
-	while locations.size() < tree_count and attempts < tree_count * 18:
-		attempts += 1
-		var x := rng.randf_range(-world_size * 0.47, world_size * 0.47)
-		var z := rng.randf_range(-world_size * 0.47, world_size * 0.47)
-		if Vector2(x, z).length() < 17.0:
-			continue
-		if Vector2(x - 42.0, z + 52.0).length() < 12.0:
-			continue
-		var height := get_height(x, z)
-		if height < -0.8 or height > 27.0:
-			continue
-		var slope_x := absf(get_height(x + 2.0, z) - get_height(x - 2.0, z))
-		var slope_z := absf(get_height(x, z + 2.0) - get_height(x, z - 2.0))
-		if maxf(slope_x, slope_z) > 5.2:
-			continue
-		locations.append(Vector3(x, height, z))
-		scales.append(rng.randf_range(0.72, 1.34))
-		tints.append(Color(
-			rng.randf_range(0.72, 1.0),
-			rng.randf_range(0.84, 1.0),
-			rng.randf_range(0.70, 0.94)
-		))
-
-	if locations.is_empty():
-		return
-
+func _create_nature_assets() -> void:
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.14
-	trunk_mesh.bottom_radius = 0.25
+	trunk_mesh.top_radius = 0.13
+	trunk_mesh.bottom_radius = 0.23
 	trunk_mesh.height = 2.0
 	trunk_mesh.radial_segments = 7
 	var trunk_material := StandardMaterial3D.new()
-	trunk_material.albedo_color = Color(0.25, 0.16, 0.095)
+	trunk_material.albedo_color = Color(0.24, 0.15, 0.09)
 	trunk_material.roughness = 0.98
 	trunk_mesh.material = trunk_material
 
-	var foliage_mesh := CylinderMesh.new()
-	foliage_mesh.bottom_radius = 1.28
-	foliage_mesh.top_radius = 0.035
-	foliage_mesh.height = 3.5
-	foliage_mesh.radial_segments = 7
+	var pine_crown_mesh := CylinderMesh.new()
+	pine_crown_mesh.bottom_radius = 1.25
+	pine_crown_mesh.top_radius = 0.025
+	pine_crown_mesh.height = 3.45
+	pine_crown_mesh.radial_segments = 7
+
+	var broadleaf_crown_mesh := SphereMesh.new()
+	broadleaf_crown_mesh.radius = 0.93
+	broadleaf_crown_mesh.height = 1.82
+	broadleaf_crown_mesh.radial_segments = 10
+	broadleaf_crown_mesh.rings = 6
+
 	var foliage_shader := Shader.new()
 	foliage_shader.code = """
 shader_type spatial;
@@ -360,87 +334,123 @@ void fragment() {
 	_foliage_material.shader = foliage_shader
 	_foliage_material.set_shader_parameter("wind_strength", 0.18)
 	_foliage_material.set_shader_parameter("wind_direction", Vector2(-0.88, 0.47))
-	foliage_mesh.material = _foliage_material
+	pine_crown_mesh.material = _foliage_material
+	broadleaf_crown_mesh.material = _foliage_material
 
-	var trunks := MultiMesh.new()
-	trunks.transform_format = MultiMesh.TRANSFORM_3D
-	trunks.mesh = trunk_mesh
-	trunks.instance_count = locations.size()
-
-	var crowns := MultiMesh.new()
-	crowns.transform_format = MultiMesh.TRANSFORM_3D
-	crowns.use_colors = true
-	crowns.mesh = foliage_mesh
-	crowns.instance_count = locations.size()
-
-	for i in range(locations.size()):
-		var location := locations[i]
-		var tree_scale := scales[i]
-		var scale_vector := Vector3(tree_scale, tree_scale, tree_scale)
-		trunks.set_instance_transform(i, Transform3D(
-			Basis().scaled(scale_vector),
-			Vector3(location.x, location.y + tree_scale * 0.95, location.z)
-		))
-		crowns.set_instance_transform(i, Transform3D(
-			Basis().scaled(scale_vector),
-			Vector3(location.x, location.y + tree_scale * 2.45, location.z)
-		))
-		crowns.set_instance_color(i, tints[i])
-
-	var trunk_node := MultiMeshInstance3D.new()
-	trunk_node.name = "InstancedTreeTrunks"
-	trunk_node.multimesh = trunks
-	add_child(trunk_node)
-
-	var crown_node := MultiMeshInstance3D.new()
-	crown_node.name = "InstancedTreeCrowns"
-	crown_node.multimesh = crowns
-	add_child(crown_node)
-
-func _create_rocks() -> void:
-	if rock_count <= 0:
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = world_seed + 731992
 	var rock_mesh := SphereMesh.new()
 	rock_mesh.radius = 0.75
 	rock_mesh.height = 1.15
 	rock_mesh.radial_segments = 8
 	rock_mesh.rings = 5
 	var rock_material := StandardMaterial3D.new()
-	rock_material.albedo_color = Color(0.36, 0.39, 0.38)
+	rock_material.albedo_color = Color(0.35, 0.38, 0.37)
 	rock_material.roughness = 0.94
 	rock_mesh.material = rock_material
 
-	var instances := MultiMesh.new()
-	instances.transform_format = MultiMesh.TRANSFORM_3D
-	instances.mesh = rock_mesh
-	var positions: Array[Vector3] = []
-	var scales: Array[Vector3] = []
-	var attempts := 0
-	while positions.size() < rock_count and attempts < rock_count * 12:
-		attempts += 1
-		var x := rng.randf_range(-world_size * 0.46, world_size * 0.46)
-		var z := rng.randf_range(-world_size * 0.46, world_size * 0.46)
-		if Vector2(x, z).length() < 13.0:
-			continue
-		var height := get_height(x, z)
-		if height < -1.2:
-			continue
-		positions.append(Vector3(x, height + 0.22, z))
-		scales.append(Vector3(
-			rng.randf_range(0.55, 1.5),
-			rng.randf_range(0.45, 1.0),
-			rng.randf_range(0.55, 1.35)
-		))
-	instances.instance_count = positions.size()
-	for i in range(positions.size()):
-		instances.set_instance_transform(i, Transform3D(Basis().scaled(scales[i]), positions[i]))
+	_nature_assets = {
+		"trunk": trunk_mesh,
+		"pine_crown": pine_crown_mesh,
+		"broadleaf_crown": broadleaf_crown_mesh,
+		"rock": rock_mesh
+	}
 
-	var rock_node := MultiMeshInstance3D.new()
-	rock_node.name = "InstancedProceduralRocks"
-	rock_node.multimesh = instances
-	add_child(rock_node)
+
+func get_nature_assets() -> Dictionary:
+	return _nature_assets
+
+
+func get_chunk_nature_spawns(coordinate: Vector2i, chunk_size: float) -> Dictionary:
+	var tree_spawns: Array[Dictionary] = []
+	var rock_spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var chunk_seed := world_seed + coordinate.x * 73856093 + coordinate.y * 19349663 + 480165
+	rng.seed = int(abs(chunk_seed))
+
+	var chunks_per_side := maxf(world_size / maxf(chunk_size, 1.0), 1.0)
+	var expected_tree_count := clampi(roundi(float(tree_count) / (chunks_per_side * chunks_per_side)), 3, 16)
+	var expected_rock_count := clampi(roundi(float(rock_count) / (chunks_per_side * chunks_per_side)), 1, 7)
+	var target_trees := rng.randi_range(maxi(expected_tree_count - 2, 1), expected_tree_count + 2)
+	var target_rocks := rng.randi_range(maxi(expected_rock_count - 1, 1), expected_rock_count + 2)
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	var attempts := 0
+
+	while tree_spawns.size() < target_trees and attempts < target_trees * 18:
+		attempts += 1
+		var local_x := rng.randf_range(4.0, chunk_size - 4.0)
+		var local_z := rng.randf_range(4.0, chunk_size - 4.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 20.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 13.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		if height < -0.8 or height > 34.0:
+			continue
+		var slope_x := absf(get_height(world_x + 2.0, world_z) - get_height(world_x - 2.0, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 2.0) - get_height(world_x, world_z - 2.0))
+		if maxf(slope_x, slope_z) > 5.2:
+			continue
+
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		var moisture := (_detail_noise.get_noise_2d(world_x * 0.52 + 190.0, world_z * 0.52 - 80.0) + 1.0) * 0.5
+		var species := "broadleaf"
+		if temperature < 12.0 or height > 19.0:
+			species = "pine"
+
+		var base_tint := Color(0.22, 0.38, 0.20)
+		if species == "pine":
+			base_tint = Color(0.20, 0.34, 0.27)
+		if moisture < 0.30:
+			base_tint = base_tint.lerp(Color(0.48, 0.40, 0.22), 0.38)
+		elif moisture > 0.72:
+			base_tint = base_tint.lerp(Color(0.12, 0.34, 0.20), 0.28)
+		var tint := Color(
+			clampf(base_tint.r * rng.randf_range(0.88, 1.12), 0.0, 1.0),
+			clampf(base_tint.g * rng.randf_range(0.90, 1.10), 0.0, 1.0),
+			clampf(base_tint.b * rng.randf_range(0.88, 1.12), 0.0, 1.0)
+		)
+		var tree_scale := rng.randf_range(0.72, 1.32)
+		if moisture < 0.24:
+			tree_scale *= 0.82
+
+		tree_spawns.append({
+			"position": Vector3(local_x, height, local_z),
+			"scale": tree_scale,
+			"species": species,
+			"tint": tint
+		})
+
+	attempts = 0
+	while rock_spawns.size() < target_rocks and attempts < target_rocks * 14:
+		attempts += 1
+		var local_x := rng.randf_range(3.0, chunk_size - 3.0)
+		var local_z := rng.randf_range(3.0, chunk_size - 3.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 15.0:
+			continue
+
+		var height := get_height(world_x, world_z)
+		if height < -1.1 or height > 47.0:
+			continue
+		var scale_vector := Vector3(
+			rng.randf_range(0.48, 1.25),
+			rng.randf_range(0.38, 0.88),
+			rng.randf_range(0.48, 1.18)
+		)
+		rock_spawns.append({
+			"position": Vector3(local_x, height + 0.16, local_z),
+			"scale": scale_vector
+		})
+
+	return {
+		"trees": tree_spawns,
+		"rocks": rock_spawns
+	}
+
 
 func spawn_rift_anchor(world_position: Vector3) -> Node3D:
 	var anchor = RiftAnchorScript.new()
