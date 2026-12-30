@@ -71,7 +71,7 @@ func _build_hud() -> void:
 	root.add_child(_inventory_label)
 
 	_creature_label = Label.new()
-	_creature_label.position = Vector2(29.0, 127.0)
+	_creature_label.position = Vector2(29.0, 134.0)
 	_creature_label.size = Vector2(620.0, 24.0)
 	_creature_label.add_theme_font_size_override("font_size", 12)
 	_creature_label.add_theme_color_override("font_color", Color(0.72, 0.82, 0.68))
