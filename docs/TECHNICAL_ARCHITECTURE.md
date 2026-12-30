@@ -281,13 +281,21 @@ The world save owns placed structure records; the player save owns the selected 
 - `WorldBuilder` owns the base battery and distribution state. The solar array charges a 180-unit battery at a bounded rate of 0.64 energy units per second at full clear-sky output. The starter buffer is 18 units; old world saves without power keys migrate to that safe starting amount.
 - The Power Distribution Board toggles base loads without stopping solar charging. Power energy and grid state are included in world save data and clamped during restore.
 - Initial consumers are the Grain Mill and Field Fabricator. A mill batch requires two Wheat and six stored power units; fabricating one Precision Component requires two Iron Ore, two Quartz, and ten power. Power and ingredients are validated before each batch is completed; grid-off, reserved-load, or low-energy attempts do not remove ingredients.
-- The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. More consumers, automation queues, and generator/battery upgrades remain planned follow-up work.
+- The Solar Array, Battery, and Distribution Board are primitive-geometry interactables created at runtime. The HUD shows grid state, stored charge, and current solar availability. Dedicated station queues and controls are implemented in the Production queues and station buffers section; generator/battery upgrades remain planned.
 
 ## Power load management and precision fabrication
 
 - The base power manager recognises `grain_mill` and `field_fabricator` as explicit consumer IDs. Balanced mode allows either load to consume available charge. Mill Priority or Fabricator Priority protects a 24-unit reserve from the non-priority consumer; the priority consumer can still use the protected portion. The Power Priority Selector cycles the three profiles independently from the global grid ON/OFF board.
 - The Field Fabricator converts two carried Iron Ore and two carried Quartz into one saved `precision_component`, using ten stored power units. It validates both inputs before requesting power, and the new resource is accepted by the player inventory and weighted Base Storage Chest. Unknown load IDs and priority modes are rejected.
 - Grid state, battery energy, and selected priority profile persist in the world save; unknown/legacy priority values safely restore as Balanced. Precision Components persist in the player inventory and can be stored in the Base Storage Chest.
+
+## Production queues and station buffers
+
+- WorldBuilder owns a fixed production-state record for the Grain Mill and Field Fabricator. Each machine has a stopped/running flag, a FIFO queue, current-job progress, a persisted power_paid flag, and an output buffer.
+- A queue accepts at most five jobs and at most 24 weighted input units. A job stores a known recipe ID whose ingredients have already been reserved transactionally: the carried pack is used first, then matching Base Storage inventory. All input counts are validated before either store is modified. The queue reservation therefore persists as a compact recipe record rather than duplicating resource stacks.
+- Each station has an eight-weighted-unit output capacity. Finished products remain in the station until collected into the player's pack. If the output buffer cannot accept another product, processing pauses before it requests power. If the pack rejects collection, output is not removed.
+- Dedicated generated control switches toggle each station without adding more mobile HUD buttons. Machine interaction queues one batch when no output is ready; once an output exists, the same interaction collects one item. The control switch reports current running state, queue count, input use, output use, and waiting/paused conditions.
+- A job consumes its recipe's stored power once when processing begins, then advances over six seconds for milling or eight seconds for fabrication. Stopping preserves progress and paid-power state. Save/load sanitizes station IDs, recipe IDs, queue length, input/output capacity, progress, and output item IDs; legacy saves default to empty stopped queues.
 
 ## Base storage and water utilities
 

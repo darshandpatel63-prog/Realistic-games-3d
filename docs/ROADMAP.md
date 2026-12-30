@@ -317,7 +317,17 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Extend power smoke source for reserve protection, successful powered fabrication, ingredient safety, and load-profile save/load.
 - [ ] Run updated power, storage, and crafting smoke tests in Godot 4.8 and inspect interactions/HUD on Android.
 
+### Production Queue System — implemented in source; runtime acceptance pending
+- [x] Add bounded queues for Grain Mill and Field Fabricator; each station accepts at most five queued jobs.
+- [x] Reserve recipe ingredients from the carried pack first, then Base Storage, only after validating every input.
+- [x] Count reserved ingredients against a 24-weighted-unit input capacity; restore validates recipe IDs and capacity.
+- [x] Add an eight-weighted-unit output buffer per station; a full output buffer pauses work before any power is consumed.
+- [x] Add separate code-generated Start/Stop switches for the Grain Mill and Field Fabricator.
+- [x] Process jobs over time, charge power once when a job starts, preserve progress/power-paid state, and keep jobs safe across save/load.
+- [x] Collect finished output only after the player's pack accepts it; failed collection leaves the output buffer unchanged.
+- [x] Add source smoke coverage for queue capacity, mixed pack/Base Storage inputs, pause/resume, output collection, power protection, and save migration.
+- [ ] Run production and existing power/storage smoke tests in Godot 4.8 and validate station spacing and interaction prompts on Android.
+
 ### Planned next
-- [ ] Add a production queue with input/output capacity checks and player-controlled start/stop.
 - [ ] Add more station loads and priority weights only as new production recipes become playable.
 - [ ] Add generator and battery upgrade tiers with explicit material costs.
