@@ -57,6 +57,10 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Train a nearby bonded companion | T |
 | Cycle building blueprint | N |
 | Place selected building piece | B |
+| Cycle base storage resource | At Resource Manifest |
+| Switch base storage Store / Take | At Mode Switch |
+| Transfer one selected resource | At Base Storage Chest |
+| Upgrade rainwater capacity | At Water Utility Station |
 | Eat available food (cooked plant meals first) | F |
 | Drink clean water | G |
 | Save game | F5 |
@@ -70,7 +74,7 @@ On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, 
 
 The game opens with a local expedition menu. It provides **Continue**, **New Expedition**, and **Save Slots**. Three independent local slots can hold separate worlds. Continue opens the most recently saved valid slot; Save Slots lets you load or delete a selected expedition. Starting a new expedition in an occupied slot requires an explicit overwrite confirmation.
 
-Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including typed crop seeds, wheat flour, prepared plant meals, dried berries/fruit/vegetables, crop-specific food, fruit, plant scraps, compost, forage, and optional fish), selected crop seed, selected cooking recipe, selected preservation recipe, pantry contents and transfer selection/mode, current season/calendar progress, rainwater storage, and automatic-irrigation settings, survival vitals, starter food/water stock, Rift Anchor objective state, player-built structure type/grid/rotation records, and the selected construction blueprint.
+Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including typed crop seeds, wheat flour, prepared plant meals, dried berries/fruit/vegetables, crop-specific food, fruit, plant scraps, compost, forage, and optional fish), selected crop seed, selected cooking recipe, selected preservation recipe, pantry contents and transfer selection/mode, current season/calendar progress, rainwater storage, and automatic-irrigation settings, survival vitals, starter food/water stock, Rift Anchor objective state, player-built structure type/grid/rotation records, and the selected construction blueprint, base chest inventory, and rainwater capacity tier.
 
 The previous single-save format is detected as a legacy expedition and copied into Slot 1 on first load; the original legacy file is left in place until Slot 1 is explicitly deleted. Starting a new expedition generates a new world seed. All saves stay on the device—there is no account or cloud sync.
 
@@ -152,3 +156,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs
 - Placed structures and the selected blueprint are saved in the existing local world/player save slots. Older saves safely load with no player-built structures.
 - This is the first construction slice. Storage containers, utilities, production chains, defensive systems, NPC settlements, and civilization progression remain subsequent work.
 - Source smoke-test coverage is in `tests/building_system_smoke.gd`; Godot 4.8 runtime and device acceptance remain pending.
+
+
+## Base storage and water utility upgrade
+
+- The starter base now has a separate **Base Storage Chest** with a 120-unit capacity. It stores all gathered resource types, including ores, crystals, seeds, provisions, compost, and prepared food; the 24-unit Portable Pantry remains a separate carried food-and-water cache.
+- Use the **Resource Manifest** to cycle through resource types currently in your pack or chest, the **Store / Take** switch to choose direction, and the **Base Storage Chest** to transfer one item at a time. Only carried pack items are deposited; portable pantry items remain in their own system.
+- Base storage uses weighted capacity: Iron Ore and Quartz use two units, Lumen Crystal uses three, and other resources use one or two units. Storage inventory is saved with the world and restored with a capacity-safe clamp.
+- The **Rainwater Utility Station** upgrades the rainwater cistern from 8 to 16 units for 6 Iron Ore + 3 Quartz. Existing stored water and irrigation state are preserved; the larger capacity is saved with the world.
+- These utilities are starter-base infrastructure. The broader power grid, pipes to player-built structures, automated production chains, and settlement services remain future work.

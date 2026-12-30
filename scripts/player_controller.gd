@@ -27,6 +27,14 @@ const BUILD_PIECE_LABELS := {
 	"roof": "ROOF",
 	"pillar": "PILLAR"
 }
+const BASE_STORAGE_RESOURCE_ORDER := [
+	"iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food",
+	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
+	"carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food",
+	"tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour",
+	"flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables",
+	"dried_berries", "dried_fruit", "dried_vegetables"
+]
 const PANTRY_CAPACITY_UNITS := 24
 const PANTRY_RESOURCE_WEIGHTS := {
 	"food_ration": 2,
@@ -97,6 +105,8 @@ var _selected_crop_seed := "wheat"
 var _selected_plant_recipe := "flatbread"
 var _selected_preservation_recipe := "dried_berries"
 var _selected_build_piece := "foundation"
+var _selected_base_storage_resource := "food_ration"
+var _base_storage_transfer_mode := "store"
 var _pantry_inventory: Dictionary = {}
 var _selected_pantry_resource := "food_ration"
 var _pantry_transfer_mode := "store"
@@ -164,6 +174,8 @@ func get_persistent_state() -> Dictionary:
 		"selected_plant_recipe": _selected_plant_recipe,
 		"selected_preservation_recipe": _selected_preservation_recipe,
 		"selected_build_piece": _selected_build_piece,
+		"selected_base_storage_resource": _selected_base_storage_resource,
+		"base_storage_transfer_mode": _base_storage_transfer_mode,
 		"pantry_inventory": _pantry_inventory.duplicate(true),
 		"selected_pantry_resource": _selected_pantry_resource,
 		"pantry_transfer_mode": _pantry_transfer_mode,
@@ -238,6 +250,12 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_selected_build_piece = str(state.get("selected_build_piece", "foundation"))
 	if _selected_build_piece not in BUILD_PIECE_ORDER:
 		_selected_build_piece = "foundation"
+	_selected_base_storage_resource = str(state.get("selected_base_storage_resource", "food_ration"))
+	if _selected_base_storage_resource not in BASE_STORAGE_RESOURCE_ORDER:
+		_selected_base_storage_resource = "food_ration"
+	_base_storage_transfer_mode = str(state.get("base_storage_transfer_mode", "store"))
+	if _base_storage_transfer_mode not in ["store", "take"]:
+		_base_storage_transfer_mode = "store"
 	_pantry_inventory.clear()
 	var pantry_value = state.get("pantry_inventory", {})
 	if pantry_value is Dictionary:
@@ -1327,6 +1345,90 @@ func get_thermal_clothing_insulation() -> float:
 			return 0.52
 		_:
 			return 0.0
+
+
+
+func get_carried_resource_count(resource_kind: String) -> int:
+	if not BASE_STORAGE_RESOURCE_ORDER.has(resource_kind):
+		return 0
+	return int(_resource_inventory.get(resource_kind, 0))
+
+
+func remove_carried_resource(resource_kind: String, quantity: int = 1) -> bool:
+	if quantity <= 0:
+		return false
+	var carried_amount := get_carried_resource_count(resource_kind)
+	if carried_amount < quantity:
+		return false
+	var remaining := carried_amount - quantity
+	if remaining > 0:
+		_resource_inventory[resource_kind] = remaining
+	else:
+		_resource_inventory.erase(resource_kind)
+	_refresh_inventory_status()
+	return true
+
+
+func add_carried_resource(resource_kind: String, quantity: int = 1) -> bool:
+	if quantity <= 0 or not BASE_STORAGE_RESOURCE_ORDER.has(resource_kind):
+		return false
+	var total := int(_resource_inventory.get(resource_kind, 0)) + quantity
+	if total > 1000000:
+		return false
+	_resource_inventory[resource_kind] = total
+	_refresh_inventory_status()
+	return true
+
+
+func get_selected_base_storage_resource() -> String:
+	return _selected_base_storage_resource
+
+
+func get_base_storage_selection_label() -> String:
+	return _selected_base_storage_resource.replace("_", " ").to_upper()
+
+
+func get_base_storage_transfer_mode() -> String:
+	return _base_storage_transfer_mode
+
+
+func cycle_base_storage_resource() -> void:
+	var current_index := maxi(BASE_STORAGE_RESOURCE_ORDER.find(_selected_base_storage_resource), 0)
+	for offset in range(1, BASE_STORAGE_RESOURCE_ORDER.size() + 1):
+		var candidate := str(BASE_STORAGE_RESOURCE_ORDER[(current_index + offset) % BASE_STORAGE_RESOURCE_ORDER.size()])
+		var carried := get_carried_resource_count(candidate)
+		var stored := int(_world_source.call("get_base_storage_count", candidate)) if is_instance_valid(_world_source) and _world_source.has_method("get_base_storage_count") else 0
+		if carried > 0 or stored > 0:
+			_selected_base_storage_resource = candidate
+			_notify_base_storage_message("SELECTED %s  /  PACK %d  /  BASE %d" % [candidate.replace("_", " ").to_upper(), carried, stored])
+			return
+	_notify_base_storage_message("NO RESOURCES AVAILABLE IN PACK OR BASE STORAGE")
+
+
+func toggle_base_storage_transfer_mode() -> void:
+	_base_storage_transfer_mode = "take" if _base_storage_transfer_mode == "store" else "store"
+	_notify_base_storage_message("MODE %s  /  %s" % [_base_storage_transfer_mode.to_upper(), get_base_storage_selection_label()])
+
+
+func transfer_selected_base_storage_resource() -> bool:
+	if not is_instance_valid(_world_source) or not _world_source.has_method("transfer_base_storage_resource"):
+		_notify_base_storage_message("BASE STORAGE IS NOT AVAILABLE")
+		return false
+	return bool(_world_source.call(
+		"transfer_base_storage_resource",
+		self,
+		_selected_base_storage_resource,
+		_base_storage_transfer_mode
+	))
+
+
+func notify_base_storage_message(message: String) -> void:
+	_notify_base_storage_message(message)
+
+
+func _notify_base_storage_message(message: String) -> void:
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "BASE STORAGE  /  " + message)
 
 
 func get_resource_count(resource_kind: String) -> int:

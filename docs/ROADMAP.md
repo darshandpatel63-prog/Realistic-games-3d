@@ -289,3 +289,16 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Run construction smoke tests in Godot 4.8 and validate collision/mesh fit on Android.
 - [ ] Add storage, utilities, crafting production, repair/defense, and base upgrade progression.
 - [ ] Add NPC schedules, needs, jobs, trade, settlements, and world-driven civilization systems.
+
+
+## Phase 07 add-on — Base storage and water utilities
+
+- [x] Add a world-owned 120-unit Base Storage Chest for all gathered resource types, separate from the portable 24-unit food pantry.
+- [x] Add a Resource Manifest to select carried or stored resource types and a Store/Take mode switch.
+- [x] Transfer one resource per interaction using carried-pack-only deposits; prevent capacity overflow and preserve failed transfers.
+- [x] Persist base storage inventory with the world save and safely clamp restored stock to its weighted capacity.
+- [x] Add a Rainwater Utility Station to upgrade the cistern from 8 to 16 units for 6 Iron Ore + 3 Quartz.
+- [x] Persist the water utility tier and preserve existing stored water/irrigation state on upgrade.
+- [x] Add source smoke coverage for transfers, weight capacity, save/load, legacy defaults, and utility upgrades.
+- [ ] Run the new and existing storage/irrigation smoke tests in Godot 4.8 and validate starter-base station spacing on Android.
+- [ ] Add power generation/distribution, storage upgrades, automated production chains, and utility links to player-built structures.

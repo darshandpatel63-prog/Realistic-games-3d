@@ -17,6 +17,31 @@ const PortablePantryDockScript = preload("res://scripts/portable_pantry_dock.gd"
 const PantryManifestBoardScript = preload("res://scripts/pantry_manifest_board.gd")
 const PantryModeSwitchScript = preload("res://scripts/pantry_mode_switch.gd")
 const BuildingPieceScript = preload("res://scripts/building_piece.gd")
+const BaseStorageChestScript = preload("res://scripts/base_storage_chest.gd")
+const BaseStorageManifestScript = preload("res://scripts/base_storage_manifest.gd")
+const BaseStorageModeSwitchScript = preload("res://scripts/base_storage_mode_switch.gd")
+const WaterUtilityStationScript = preload("res://scripts/water_utility_station.gd")
+
+const BASE_STORAGE_CAPACITY_UNITS := 120
+const BASE_STORAGE_RESOURCE_ORDER := [
+	"iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food",
+	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
+	"carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food",
+	"tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour",
+	"flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables",
+	"dried_berries", "dried_fruit", "dried_vegetables"
+]
+const BASE_STORAGE_RESOURCE_WEIGHTS := {
+	"iron_ore": 2, "quartz": 2, "lumen_crystal": 3,
+	"food_ration": 1, "wild_food": 1, "raw_fish": 1, "cooked_fish": 1, "clean_water": 1,
+	"crop_seed": 1, "wheat_seed": 1, "carrot_seed": 1, "tomato_seed": 1,
+	"farm_food": 1, "wheat_food": 1, "carrot_food": 1, "tomato_food": 1,
+	"orchard_fruit": 1, "plant_scraps": 1, "compost": 1, "wheat_flour": 1,
+	"flatbread": 2, "garden_stew": 2, "fruit_bowl": 1, "roasted_vegetables": 1,
+	"dried_berries": 1, "dried_fruit": 1, "dried_vegetables": 1
+}
+const RAINWATER_CAPACITY_BY_TIER := {1: 8, 2: 16}
+const RAINWATER_UPGRADE_COSTS := {"iron_ore": 6, "quartz": 3}
 
 const BUILD_GRID_SIZE := 2.0
 const MAX_PLAYER_BUILDINGS := 120
@@ -74,7 +99,6 @@ const CROP_DEFINITIONS := {
 	}
 }
 
-const RAINWATER_CAPACITY := 8
 const RAINWATER_SECONDS_PER_UNIT := 34.0
 const AUTO_IRRIGATION_INTERVAL := 22.0
 
@@ -98,6 +122,7 @@ var _renewable_resource_ready_at: Dictionary = {}
 var _farm_crop_records: Dictionary = {}
 var _farm_soil_fertility: Dictionary = {}
 var _rainwater_units := 0
+var _rainwater_capacity_tier := 1
 var _rainwater_collection_progress := 0.0
 var _irrigation_enabled := true
 var _auto_irrigation_elapsed := 0.0
@@ -111,6 +136,7 @@ var _rift_anchor_activated := false
 var _survival_shelter_center := Vector3.ZERO
 var _has_survival_shelter := false
 var _placed_building_records: Array[Dictionary] = []
+var _base_storage_inventory: Dictionary = {}
 
 func _process(delta: float) -> void:
 	_season_elapsed_seconds += maxf(delta, 0.0)
@@ -216,6 +242,8 @@ func build_world() -> void:
 	_create_cooking_campfire()
 	_create_starter_farm()
 	_create_compost_bin()
+	_create_base_storage_stations()
+	_create_water_utility_station()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -1031,7 +1059,9 @@ func get_persistent_state() -> Dictionary:
 		"farm_crop_records": _farm_crop_records.duplicate(true),
 		"farm_soil_fertility": _farm_soil_fertility.duplicate(true),
 		"rainwater_units": _rainwater_units,
+		"rainwater_capacity_tier": _rainwater_capacity_tier,
 		"rainwater_collection_progress": _rainwater_collection_progress,
+		"base_storage_inventory": _base_storage_inventory.duplicate(true),
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1050,6 +1080,18 @@ func load_persistent_state(state: Dictionary) -> bool:
 	if saved_seed is int or saved_seed is float:
 		world_seed = int(saved_seed)
 	_rift_anchor_activated = bool(state.get("rift_anchor_activated", false))
+	_base_storage_inventory.clear()
+	var base_storage_value = state.get("base_storage_inventory", {})
+	if base_storage_value is Dictionary:
+		var remaining_storage := BASE_STORAGE_CAPACITY_UNITS
+		for resource_kind in BASE_STORAGE_RESOURCE_ORDER:
+			var stored_amount := clampi(int(base_storage_value.get(resource_kind, 0)), 0, 1000000)
+			var item_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS[resource_kind])
+			var accepted_amount := mini(stored_amount, floori(float(remaining_storage) / float(item_weight)))
+			if accepted_amount > 0:
+				_base_storage_inventory[resource_kind] = accepted_amount
+				remaining_storage -= accepted_amount * item_weight
+	_rainwater_capacity_tier = clampi(int(state.get("rainwater_capacity_tier", 1)), 1, 2)
 	_placed_building_records.clear()
 	var building_value = state.get("placed_buildings", [])
 	if building_value is Array:
@@ -1143,9 +1185,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 				if fertility > 0:
 					_farm_soil_fertility[plot_id] = fertility
 
-	_rainwater_units = clampi(int(state.get("rainwater_units", 0)), 0, RAINWATER_CAPACITY)
+	_rainwater_units = clampi(int(state.get("rainwater_units", 0)), 0, get_rainwater_capacity())
 	_rainwater_collection_progress = clampf(float(state.get("rainwater_collection_progress", 0.0)), 0.0, RAINWATER_SECONDS_PER_UNIT)
-	if _rainwater_units >= RAINWATER_CAPACITY:
+	if _rainwater_units >= get_rainwater_capacity():
 		_rainwater_collection_progress = 0.0
 	_irrigation_enabled = bool(state.get("auto_irrigation_enabled", true))
 	_auto_irrigation_elapsed = 0.0
@@ -1219,6 +1261,108 @@ func load_persistent_state(state: Dictionary) -> bool:
 			_transported_creature_records[creature_id] = record
 	return true
 
+
+
+
+func get_base_storage_capacity_units() -> int:
+	return BASE_STORAGE_CAPACITY_UNITS
+
+
+func get_base_storage_count(resource_kind: String) -> int:
+	if not BASE_STORAGE_RESOURCE_WEIGHTS.has(resource_kind):
+		return 0
+	return int(_base_storage_inventory.get(resource_kind, 0))
+
+
+func get_base_storage_used_units() -> int:
+	var used := 0
+	for resource_kind in _base_storage_inventory:
+		used += int(_base_storage_inventory[resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_kind, 0))
+	return used
+
+
+func get_base_storage_available_units() -> int:
+	return maxi(BASE_STORAGE_CAPACITY_UNITS - get_base_storage_used_units(), 0)
+
+
+func get_base_storage_status() -> String:
+	return "BASE STORAGE  %d/%d UNITS" % [get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS]
+
+
+func transfer_base_storage_resource(actor: Node, resource_kind: String, transfer_mode: String) -> bool:
+	if not is_instance_valid(actor) or not BASE_STORAGE_RESOURCE_WEIGHTS.has(resource_kind):
+		return false
+	if transfer_mode not in ["store", "take"]:
+		return false
+	if transfer_mode == "store":
+		if not actor.has_method("get_carried_resource_count") or not actor.has_method("remove_carried_resource"):
+			return false
+		var carried_amount := int(actor.call("get_carried_resource_count", resource_kind))
+		if carried_amount <= 0:
+			_notify_base_storage_actor(actor, "NOTHING IN PACK  /  %s" % resource_kind.replace("_", " ").to_upper())
+			return false
+		var item_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS[resource_kind])
+		if get_base_storage_available_units() < item_weight:
+			_notify_base_storage_actor(actor, "STORAGE FULL  /  %d UNITS FREE, %d REQUIRED" % [get_base_storage_available_units(), item_weight])
+			return false
+		if not bool(actor.call("remove_carried_resource", resource_kind, 1)):
+			return false
+		_base_storage_inventory[resource_kind] = get_base_storage_count(resource_kind) + 1
+		_notify_base_storage_actor(actor, "STORED 1 %s  /  %s" % [resource_kind.replace("_", " ").to_upper(), get_base_storage_status()])
+		return true
+
+	var stored_amount := get_base_storage_count(resource_kind)
+	if stored_amount <= 0:
+		_notify_base_storage_actor(actor, "NOT STORED  /  %s" % resource_kind.replace("_", " ").to_upper())
+		return false
+	if not actor.has_method("add_carried_resource") or not bool(actor.call("add_carried_resource", resource_kind, 1)):
+		_notify_base_storage_actor(actor, "PACK COULD NOT ACCEPT THE RESOURCE")
+		return false
+	if stored_amount > 1:
+		_base_storage_inventory[resource_kind] = stored_amount - 1
+	else:
+		_base_storage_inventory.erase(resource_kind)
+	_notify_base_storage_actor(actor, "WITHDREW 1 %s  /  %s" % [resource_kind.replace("_", " ").to_upper(), get_base_storage_status()])
+	return true
+
+
+func _notify_base_storage_actor(actor: Node, message: String) -> void:
+	if is_instance_valid(actor) and actor.has_method("notify_base_storage_message"):
+		actor.call("notify_base_storage_message", message)
+
+
+func get_rainwater_capacity() -> int:
+	return int(RAINWATER_CAPACITY_BY_TIER.get(_rainwater_capacity_tier, 8))
+
+
+func get_rainwater_capacity_tier() -> int:
+	return _rainwater_capacity_tier
+
+
+func upgrade_rainwater_capacity(actor: Node) -> bool:
+	if _rainwater_capacity_tier >= 2:
+		if is_instance_valid(actor) and actor.has_method("notify_farm_message"):
+			actor.call("notify_farm_message", "RAINWATER UTILITY  /  MAXIMUM CAPACITY REACHED")
+		return false
+	if not is_instance_valid(actor) or not actor.has_method("get_resource_count") or not actor.has_method("consume_resource"):
+		return false
+	var missing: Array[String] = []
+	for resource_kind in RAINWATER_UPGRADE_COSTS:
+		var required := int(RAINWATER_UPGRADE_COSTS[resource_kind])
+		var available := int(actor.call("get_resource_count", resource_kind))
+		if available < required:
+			missing.append("%s %d/%d" % [resource_kind.replace("_", " ").to_upper(), available, required])
+	if not missing.is_empty():
+		if actor.has_method("notify_farm_message"):
+			actor.call("notify_farm_message", "CAPACITY UPGRADE NEEDS  /  " + "  |  ".join(missing))
+		return false
+	for resource_kind in RAINWATER_UPGRADE_COSTS:
+		if not bool(actor.call("consume_resource", resource_kind, int(RAINWATER_UPGRADE_COSTS[resource_kind]))):
+			return false
+	_rainwater_capacity_tier = 2
+	if is_instance_valid(actor) and actor.has_method("notify_farm_message"):
+		actor.call("notify_farm_message", "RAINWATER UTILITY UPGRADED  /  CAPACITY %d -> %d UNITS" % [8, get_rainwater_capacity()])
+	return true
 
 
 func get_placed_building_count() -> int:
@@ -1723,6 +1867,33 @@ func _add_shelter_box(
 	collision_body.add_child(collision)
 
 
+
+func _create_base_storage_stations() -> void:
+	var chest := BaseStorageChestScript.new()
+	chest.name = "FrontierBaseStorageChest"
+	chest.position = Vector3(13.2, get_height(13.2, -7.2), -7.2)
+	chest.call("configure", self)
+	add_child(chest)
+
+	var manifest := BaseStorageManifestScript.new()
+	manifest.name = "FrontierBaseStorageManifest"
+	manifest.position = Vector3(13.2, get_height(13.2, -10.0), -10.0)
+	add_child(manifest)
+
+	var mode_switch := BaseStorageModeSwitchScript.new()
+	mode_switch.name = "FrontierBaseStorageModeSwitch"
+	mode_switch.position = Vector3(16.2, get_height(16.2, -7.2), -7.2)
+	add_child(mode_switch)
+
+
+func _create_water_utility_station() -> void:
+	var station := WaterUtilityStationScript.new()
+	station.name = "FrontierWaterUtilityStation"
+	station.position = Vector3(-18.4, get_height(-18.4, -7.1), -7.1)
+	station.call("configure", self)
+	add_child(station)
+
+
 func _create_tool_workbench() -> void:
 	var bench := ToolWorkbenchScript.new()
 	bench.name = "FrontierToolWorkbench"
@@ -1872,7 +2043,7 @@ func get_rainwater_units() -> int:
 
 
 func get_rainwater_fill_ratio() -> float:
-	return clampf((float(_rainwater_units) + _rainwater_collection_progress / RAINWATER_SECONDS_PER_UNIT) / float(RAINWATER_CAPACITY), 0.0, 1.0)
+	return clampf((float(_rainwater_units) + _rainwater_collection_progress / RAINWATER_SECONDS_PER_UNIT) / float(get_rainwater_capacity()), 0.0, 1.0)
 
 
 func is_auto_irrigation_enabled() -> bool:
@@ -1880,7 +2051,7 @@ func is_auto_irrigation_enabled() -> bool:
 
 
 func get_irrigation_status() -> String:
-	return "AUTO IRRIGATION %s  /  RAINWATER %d/%d" % ["ON" if _irrigation_enabled else "OFF", _rainwater_units, RAINWATER_CAPACITY]
+	return "AUTO IRRIGATION %s  /  RAINWATER %d/%d" % ["ON" if _irrigation_enabled else "OFF", _rainwater_units, get_rainwater_capacity()]
 
 
 func toggle_auto_irrigation() -> bool:
@@ -1892,14 +2063,14 @@ func toggle_auto_irrigation() -> bool:
 func update_irrigation_system(delta: float, rain_strength: float) -> void:
 	var safe_delta := clampf(delta, 0.0, 1.0)
 	var safe_rain := clampf(rain_strength, 0.0, 1.0)
-	if safe_rain > 0.12 and _rainwater_units < RAINWATER_CAPACITY:
+	if safe_rain > 0.12 and _rainwater_units < get_rainwater_capacity():
 		_rainwater_collection_progress += safe_delta * safe_rain
-		while _rainwater_collection_progress >= RAINWATER_SECONDS_PER_UNIT and _rainwater_units < RAINWATER_CAPACITY:
+		while _rainwater_collection_progress >= RAINWATER_SECONDS_PER_UNIT and _rainwater_units < get_rainwater_capacity():
 			_rainwater_collection_progress -= RAINWATER_SECONDS_PER_UNIT
 			_rainwater_units += 1
-		if _rainwater_units >= RAINWATER_CAPACITY:
+		if _rainwater_units >= get_rainwater_capacity():
 			_rainwater_collection_progress = 0.0
-	elif _rainwater_units >= RAINWATER_CAPACITY:
+	elif _rainwater_units >= get_rainwater_capacity():
 		_rainwater_collection_progress = 0.0
 
 	if not _irrigation_enabled or _rainwater_units <= 0:
