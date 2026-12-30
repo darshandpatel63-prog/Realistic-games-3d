@@ -3,6 +3,7 @@ extends SceneTree
 const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
 const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
+const CreatureFoodPatchScript = preload("res://scripts/creature_food_patch.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 
 var _checks_passed := 0
@@ -77,6 +78,19 @@ func _run() -> void:
 	_check(total_spawns > 0, "Sampled world contains at least one valid creature habitat")
 
 	if not first_spawn.is_empty():
+		var herd_species := str(first_spawn.get("species", "mossback"))
+		var herd_home: Vector3 = first_spawn.get("local_position", Vector3.ZERO)
+		var food_spawns: Array = world.call("get_chunk_food_spawns", first_coordinate, 64.0, herd_species, herd_home)
+		var repeated_food_spawns: Array = world.call("get_chunk_food_spawns", first_coordinate, 64.0, herd_species, herd_home)
+		_check(food_spawns == repeated_food_spawns, "Grazing patch placement is deterministic")
+		_check(food_spawns.size() >= 1 and food_spawns.size() <= 2, "A populated herd receives a bounded food supply")
+		for food_spawn in food_spawns:
+			var food_kind := str(food_spawn.get("kind", ""))
+			_check(
+				(food_kind == "grass" and herd_species == "mossback") or (food_kind == "alpine_moss" and herd_species == "ridgehorn"),
+				"Food type matches its herbivore species"
+			)
+
 		var chunk := Node3D.new()
 		chunk.position = Vector3(float(first_coordinate.x) * 64.0, 0.0, float(first_coordinate.y) * 64.0)
 		root.add_child(chunk)
@@ -118,6 +132,11 @@ func _run() -> void:
 		)
 		chunk.add_child(herd_peer)
 
+		var test_food_patch = CreatureFoodPatchScript.new()
+		test_food_patch.call("configure", "smoke_test:grass_patch", "grass", herd_manager)
+		test_food_patch.position = creature.position + Vector3(4.0, 0.0, 0.0)
+		chunk.add_child(test_food_patch)
+
 		var ridgehorn_position: Vector3 = first_spawn.get("local_position", Vector3.ZERO)
 		var ridgehorn_offset := -8.0 if ridgehorn_position.z > 47.0 else 8.0
 		ridgehorn_position.z = clampf(ridgehorn_position.z + ridgehorn_offset, 9.0, 55.0)
@@ -146,6 +165,30 @@ func _run() -> void:
 			"Ridgehorn observation range is longer than its flee alert radius"
 		)
 		_check(int(herd_manager.call("get_member_count")) == 2, "Chunk herd coordinator registers the Mossback pair")
+		_check(int(herd_manager.call("get_food_source_count")) == 1, "Chunk herd coordinator registers its grazing patch")
+		_check(
+			herd_manager.call("find_nearest_food", "mossback", creature.global_position, 12.0) == test_food_patch,
+			"Mossback can locate a nearby grass patch"
+		)
+		_check(
+			herd_manager.call("find_nearest_food", "ridgehorn", creature.global_position, 12.0) == null,
+			"Ridgehorn does not select a Mossback-only grass patch"
+		)
+		creature.set("_hunger", 0.95)
+		creature.set("_food_search_timer", 0.0)
+		creature.call("_update_behavior", 0.016)
+		_check(int(creature.get("_state")) == 3, "Hungry Mossback enters the seek-food state")
+		_check(creature.get("_food_target") == test_food_patch, "Hungry Mossback targets the matching food patch")
+		_check(bool(test_food_patch.call("consume_for", "mossback")), "Mossback can consume a grass serving")
+		_check(int(test_food_patch.call("get_remaining_servings")) == 2, "Eating reduces the patch serving count")
+		_check(not bool(test_food_patch.call("consume_for", "ridgehorn")), "Wrong species cannot consume a food patch")
+		_check(bool(test_food_patch.call("consume_for", "mossback")), "A second serving remains available")
+		_check(bool(test_food_patch.call("consume_for", "mossback")), "The final serving can be consumed")
+		_check(not bool(test_food_patch.call("is_available")), "An empty patch becomes temporarily depleted")
+		_check(
+			herd_manager.call("find_nearest_food", "mossback", creature.global_position, 12.0) == null,
+			"Depleted food is not returned by the herd food search"
+		)
 
 		var interaction_probe = PlayerControllerScript.new()
 		interaction_probe.global_position = creature.global_position + Vector3(10.0, 0.0, 0.0)
