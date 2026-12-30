@@ -16,6 +16,7 @@ var _climate_noise: FastNoiseLite
 var _world_streamer: Node3D
 var _foliage_material: ShaderMaterial
 var _nature_assets: Dictionary = {}
+var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
 
 func build_world() -> void:
@@ -102,6 +103,54 @@ func get_chunk_resource_spawns(coordinate: Vector2i, chunk_size: float) -> Array
 
 	return spawns
 
+
+
+func set_wildlife_audio(audio_controller: Node) -> void:
+	_wildlife_audio = audio_controller
+
+
+func get_wildlife_audio() -> Node:
+	return _wildlife_audio
+
+
+func get_chunk_wildlife_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 83492791 + coordinate.y * 97531 + 91357
+	rng.seed = int(abs(seed_value))
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+	var moisture := (_detail_noise.get_noise_2d(origin_x * 0.28 + 190.0, origin_z * 0.28 - 80.0) + 1.0) * 0.5
+	if rng.randf() > clampf(0.18 + moisture * 0.58, 0.18, 0.76):
+		return spawns
+
+	var target_count := 1
+	if moisture > 0.68 and rng.randf() > 0.82:
+		target_count = 2
+	var attempts := 0
+	while spawns.size() < target_count and attempts < target_count * 8:
+		attempts += 1
+		var local_x := rng.randf_range(7.0, chunk_size - 7.0)
+		var local_z := rng.randf_range(7.0, chunk_size - 7.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 23.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 15.0:
+			continue
+		var height := get_height(world_x, world_z)
+		var temperature := get_temperature_celsius(world_x, height, world_z)
+		if height < -0.2 or height > 34.0 or temperature < 5.0:
+			continue
+
+		var bird_id := "%d:%d:bird:%d" % [coordinate.x, coordinate.y, spawns.size()]
+		spawns.append({
+			"id": bird_id,
+			"seed": rng.randi(),
+			"position": Vector3(local_x, height + rng.randf_range(4.0, 6.5), local_z)
+		})
+
+	return spawns
 
 func mark_resource_collected(resource_id: String) -> void:
 	if not resource_id.is_empty():
