@@ -54,6 +54,12 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - Maintain mobile quality tiers: Low, Balanced, and High.
 - Set measurable budgets after profiling on actual devices; do not claim a frame rate without a test.
 
+## Player controller details
+- CharacterBody3D owns movement and collision; movement uses acceleration, braking, air control, floor snap, and a short coyote-time window.
+- The visual explorer is a procedural rig made from code-generated mesh primitives. Limb pivots animate from movement speed and a deterministic gait clock.
+- Camera obstruction is resolved with a physics ray from the camera pivot to its desired offset; the camera eases toward a safe position.
+- Look sensitivity is adjustable at runtime from keyboard and Android touch controls. Invert-Y is exposed as a controller setting for a future settings UI.
+
 ## Gameplay modules
 
 Keep modules independent and data-driven:
