@@ -44,6 +44,26 @@ func find_nearest_food(species_id: String, origin: Vector3, max_distance: float)
 	return nearest
 
 
+func find_nearest_prey(origin: Vector3, max_distance: float) -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := max_distance
+	var valid_members: Array[Node3D] = []
+	for member in _members:
+		if not is_instance_valid(member):
+			continue
+		valid_members.append(member)
+		if not member.has_method("is_available_prey") or not member.has_method("receive_predator_attack"):
+			continue
+		if not bool(member.call("is_available_prey")):
+			continue
+		var distance := member.global_position.distance_to(origin)
+		if distance <= nearest_distance:
+			nearest = member
+			nearest_distance = distance
+	_members = valid_members
+	return nearest
+
+
 func broadcast_alarm(source: Node3D, threat_position: Vector3) -> void:
 	if not is_instance_valid(source):
 		return
