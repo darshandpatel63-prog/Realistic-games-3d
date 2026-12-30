@@ -106,6 +106,16 @@ Generated meshes may be serialized or cached later to reduce load time, but the 
 - Build outputs are temporary GitHub Actions artifacts with a one-day retention period. They are debug builds; the Android preset uses the debug signing key and is not a Play Store release.
 - Workflow source and preset presence are repository-verified only. The first manual run and target-device smoke tests are still pending.
 
+## Persistent local save system
+
+- `SaveManager` stores one versioned JSON payload under `user://riftbound_infinite_worlds.save.json`; the path resolves to Godot's per-application user data directory on each platform.
+- Schema version 1 contains the world seed, collected deterministic resource-node IDs, Field Notes discoveries, bonded companion IDs/species/positions/commands/training ranks, captured or released creature transport records, player world position and heading, camera mode/orientation/sensitivity, resource inventory, and the currently carried Field Capsule record.
+- The payload contains only JSON-safe primitives and arrays. The initial Rift Anchor completion flag is saved with the world progress; world-space `Vector3` values are encoded as three-number arrays and restored with validation.
+- Every 60 seconds the game writes a checkpoint. Desktop can request a save with F5; Android has an on-screen SAVE action. The game also attempts a save when it receives an application-paused or window-close notification.
+- Writes go to a temporary file first. The previous save is moved to a backup before the temporary file is promoted; a failed promotion attempts to restore the previous save. Startup validates the JSON structure and schema version, then falls back to the backup when the primary file is invalid.
+- Saves are device-local only. No account, network, or cloud sync is required. Procedural terrain is regenerated from the saved seed; creature hunger/health, weather clock, mission progression beyond the current prototype, and arbitrary building edits are not yet persisted.
+- `tests/persistence_smoke.gd` covers JSON schema round-trip, world seed, collected resources, Field Notes, companion training/position/command, transport registry, player transform/camera, inventory, carried creature, malformed JSON, and unsupported save versions. Source tests still require execution in Godot 4.8 before runtime acceptance.
+
 ## Rendering and performance
 
 - Prefer instanced geometry over one Node3D per plant or stone.

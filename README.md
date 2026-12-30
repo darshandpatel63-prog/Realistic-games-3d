@@ -18,7 +18,7 @@ The first vertical slice is a small frontier region containing:
 - Deterministic 64m terrain chunks with near/far mesh resolution and vertex-colour biome masks.
 - Code-generated pine/broadleaf forests and rocks generated per streamed chunk with deterministic biome/climate variation and MultiMesh batching.
 - Seeded iron ore, quartz, and rare lumen crystal nodes generated inside streamed terrain chunks, collectible with the existing interact action.
-- A session resource pouch with live HUD totals; collections survive chunk unload/reload during the same run but are not yet saved after exit.
+- A resource pouch with live HUD totals; collected node IDs and inventory persist across app restarts in the local save.
 - A dynamic day/night sky, animated sun and ambient lighting, atmospheric fog, and water.
 - Procedural moving clouds plus scheduled clear, overcast, rain, and storm weather.
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
@@ -51,11 +51,18 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Interact | E |
 | Capture / release a calm wild creature | C |
 | Train a nearby bonded companion | T |
+| Save game | F5 |
 | Switch first/third person | V |
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, View, LOOK-, and LOOK+ controls. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, SAVE, View, LOOK-, and LOOK+ controls. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+
+## Local save and restore
+
+RIFTBOUND automatically saves locally every 60 seconds and when the app is closed or paused. Desktop players can also press **F5**; Android players can tap **SAVE**. The versioned JSON save stores the world seed, collected resource IDs, Field Notes, bonded companion positions and commands, Trail Training ranks, Field Capsule transport state, player position/camera, and resource inventory. The save is kept under Godot's `user://` data directory on the device; it does not use an account or cloud service. A previous save is retained as a backup, and the game attempts backup recovery if the newest file is invalid.
+
+Procedural terrain and assets are regenerated from the saved world seed. Detailed creature needs, weather/time progression, missions beyond the initial Rift Anchor objective, and arbitrary player-built structures are not yet persisted.
 
 ## Manual multi-platform builds
 
@@ -67,7 +74,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd` and `tests/persistence_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 
@@ -87,6 +94,6 @@ The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capabl
 
 ## Status
 
-**Prototype stage — Phase 05 foraging, predator/prey, creature bonding, Follow/Stay commands, Trail Training, and Field Capsule transport added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
+**Prototype stage — Phase 05 creature ecology, companion travel, and versioned local save/load added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.

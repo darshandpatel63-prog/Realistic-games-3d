@@ -36,7 +36,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Move terrain vegetation, rocks, and mineral nodes into chunk-owned streaming lifecycle.
 - [ ] Add worker-thread data generation with safe main-thread mesh/collision creation.
 - [ ] Add river, lake, coastline, cave, and traversable mountain-pass systems.
-- [ ] Persist world seed and player-made world changes in save data.
+- [x] Persist the world seed and collected-node world deltas in the versioned local save.
 - [ ] Validate chunk seams, long-distance traversal, memory use, and Android frame time in Godot.
 
 ## Phase 04 — Living environment
@@ -75,11 +75,11 @@ The game is developed as one repository and one coherent project. Each milestone
 - Interacting with a bonded companion toggles its command between FOLLOW and STAY. Position and command are retained across chunk unload/reload during the current run; a recreated companion resumes its stored command.
 - A calm wild herbivore can be secured non-lethally in a one-creature Field Capsule after one Lumen Crystal calms it; one Quartz stabilizes the capsule. The player can carry one creature and release it only in a suitable species habitat. Relocated IDs suppress their original habitat spawn and are recreated in the destination chunk during the same session.
 - Bonded companions support two session-persistent Trail Training ranks. Rank 1 costs two Quartz; rank 2 costs three Quartz. Each rank increases bounded follow speed and tightens the trailing gap; training is restored when the creature's chunk reloads.
-- Player inventory now supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. Bonded-creature records are held by WorldBuilder for the current run only.
+- Player inventory supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. A versioned local JSON save now preserves inventory, world seed, collected node IDs, Field Notes, companion records/positions/commands/training, Field Capsule transport state, and player transform/camera state across app restarts.
 - Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, Follow/Stay commands, two-rank Trail Training, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
 ### Remaining work
-- [ ] Execute the smoke test in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
+- [ ] Execute the creature and persistence smoke tests in a Godot 4.8-capable validation environment and resolve any engine/parser/runtime errors. No Godot installation or command is expected from the project owner.
 - [ ] Validate actual creature visibility, herd response, and chunk unload/reload in a runnable build.
 - [ ] Validate interaction and flee behavior on a physical Android device.
 - [x] Add deterministic species-matched edible grass/alpine-moss patches, bounded foraging search, consumption, and timed regrowth.
@@ -90,7 +90,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add non-lethal one-creature Field Capsule capture, Quartz stabilization, safe habitat release, and same-session relocation records.
 - [x] Add two-rank Trail Training, Quartz costs, follow-speed and food-sense bonuses, and same-session training restoration.
 - [x] Add cross-chunk companion travel with deferred destination loading, safe actor reparenting, stable IDs, and same-session position/command restoration.
-- [ ] Add persistent save data across app restarts.
+- [x] Add a versioned local save with atomic temporary-file replacement, a rotating backup, corruption checks, and startup recovery.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting

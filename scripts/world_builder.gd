@@ -21,6 +21,7 @@ var _collected_resource_ids: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
+var _rift_anchor_activated := false
 
 func build_world() -> void:
 	_configure_noise()
@@ -584,6 +585,189 @@ func transfer_tamed_companion(companion: Node3D) -> bool:
 	if not is_instance_valid(_world_streamer) or not _world_streamer.has_method("transfer_tamed_companion"):
 		return false
 	return bool(_world_streamer.call("transfer_tamed_companion", companion))
+
+
+func set_rift_anchor_activated(activated: bool) -> void:
+	_rift_anchor_activated = activated
+
+
+func is_rift_anchor_activated() -> bool:
+	return _rift_anchor_activated
+
+
+func get_persistent_state() -> Dictionary:
+	_sync_live_tamed_companions()
+	var collected_ids: Array[String] = []
+	for resource_id in _collected_resource_ids.keys():
+		collected_ids.append(str(resource_id))
+	collected_ids.sort()
+
+	var discovered_records: Array[Dictionary] = []
+	for species_id in _discovered_creatures:
+		discovered_records.append({
+			"species_id": str(species_id),
+			"display_name": str(_discovered_creatures[species_id])
+		})
+	discovered_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("species_id", "")) < str(b.get("species_id", ""))
+	)
+
+	var tamed_records: Array[Dictionary] = []
+	for creature_id in _tamed_creature_records:
+		var record: Dictionary = _tamed_creature_records[creature_id]
+		var world_position: Vector3 = record.get("current_position", Vector3.ZERO)
+		tamed_records.append({
+			"id": str(creature_id),
+			"species_id": str(record.get("species_id", "mossback")),
+			"display_name": str(record.get("display_name", "Mossback")),
+			"training_level": clampi(int(record.get("training_level", 0)), 0, 2),
+			"position": _position_to_save_array(world_position),
+			"stays": bool(record.get("stays", false))
+		})
+	tamed_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+
+	var transported_records: Array[Dictionary] = []
+	for creature_id in _transported_creature_records:
+		var record: Dictionary = _transported_creature_records[creature_id]
+		var saved_record := {
+			"id": str(creature_id),
+			"species_id": str(record.get("species_id", "mossback")),
+			"display_name": str(record.get("display_name", "Creature")),
+			"origin_position": _position_to_save_array(record.get("origin_position", Vector3.ZERO)),
+			"status": str(record.get("status", "carried"))
+		}
+		if record.has("release_position"):
+			saved_record["release_position"] = _position_to_save_array(record.get("release_position", Vector3.ZERO))
+		transported_records.append(saved_record)
+	transported_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+
+	return {
+		"world_seed": world_seed,
+		"rift_anchor_activated": _rift_anchor_activated,
+		"collected_resource_ids": collected_ids,
+		"discovered_creatures": discovered_records,
+		"tamed_creatures": tamed_records,
+		"transported_creatures": transported_records
+	}
+
+
+func load_persistent_state(state: Dictionary) -> bool:
+	if state.is_empty():
+		return false
+	var saved_seed = state.get("world_seed", world_seed)
+	if saved_seed is int or saved_seed is float:
+		world_seed = int(saved_seed)
+	_rift_anchor_activated = bool(state.get("rift_anchor_activated", false))
+
+	_collected_resource_ids.clear()
+	var collected_value = state.get("collected_resource_ids", [])
+	if collected_value is Array:
+		for resource_id_value in collected_value:
+			var resource_id := str(resource_id_value)
+			if not resource_id.is_empty():
+				_collected_resource_ids[resource_id] = true
+
+	_discovered_creatures.clear()
+	var discovered_value = state.get("discovered_creatures", [])
+	if discovered_value is Array:
+		for entry in discovered_value:
+			if not entry is Dictionary:
+				continue
+			var species_id := str(entry.get("species_id", ""))
+			var display_name := str(entry.get("display_name", ""))
+			if not species_id.is_empty() and not display_name.is_empty():
+				_discovered_creatures[species_id] = display_name
+
+	_tamed_creature_records.clear()
+	var tamed_value = state.get("tamed_creatures", [])
+	if tamed_value is Array:
+		for entry in tamed_value:
+			if not entry is Dictionary:
+				continue
+			var creature_id := str(entry.get("id", ""))
+			var species_id := str(entry.get("species_id", ""))
+			var display_name := str(entry.get("display_name", ""))
+			var position_value = entry.get("position", [])
+			if creature_id.is_empty() or species_id not in ["mossback", "ridgehorn"] or display_name.is_empty():
+				continue
+			if not _is_saved_position_array(position_value):
+				continue
+			_tamed_creature_records[creature_id] = {
+				"species_id": species_id,
+				"display_name": display_name,
+				"training_level": clampi(int(entry.get("training_level", 0)), 0, 2),
+				"current_position": _position_from_save_array(position_value),
+				"stays": bool(entry.get("stays", false))
+			}
+
+	_transported_creature_records.clear()
+	var transported_value = state.get("transported_creatures", [])
+	if transported_value is Array:
+		for entry in transported_value:
+			if not entry is Dictionary:
+				continue
+			var creature_id := str(entry.get("id", ""))
+			var species_id := str(entry.get("species_id", ""))
+			var display_name := str(entry.get("display_name", ""))
+			var status := str(entry.get("status", ""))
+			var origin_value = entry.get("origin_position", [])
+			if creature_id.is_empty() or species_id not in ["mossback", "ridgehorn"] or display_name.is_empty():
+				continue
+			if status not in ["carried", "released"] or not _is_saved_position_array(origin_value):
+				continue
+			var record := {
+				"id": creature_id,
+				"species_id": species_id,
+				"display_name": display_name,
+				"origin_position": _position_from_save_array(origin_value),
+				"status": status
+			}
+			if status == "released":
+				var release_value = entry.get("release_position", [])
+				if not _is_saved_position_array(release_value):
+					continue
+				record["release_position"] = _position_from_save_array(release_value)
+			_transported_creature_records[creature_id] = record
+	return true
+
+
+func _sync_live_tamed_companions() -> void:
+	if not is_inside_tree():
+		return
+	for candidate in get_tree().get_nodes_in_group("interactable"):
+		if not candidate is Node3D or not candidate.has_method("is_tamed") or not bool(candidate.call("is_tamed")):
+			continue
+		if not candidate.has_method("get_wildlife_id"):
+			continue
+		var creature_id := str(candidate.call("get_wildlife_id"))
+		if not _tamed_creature_records.has(creature_id):
+			continue
+		update_tamed_creature_position(creature_id, (candidate as Node3D).global_position)
+		if candidate.has_method("is_companion_staying"):
+			set_tamed_creature_command(creature_id, bool(candidate.call("is_companion_staying")))
+		if candidate.has_method("get_training_level"):
+			var record: Dictionary = _tamed_creature_records[creature_id]
+			record["training_level"] = clampi(int(candidate.call("get_training_level")), 0, 2)
+			_tamed_creature_records[creature_id] = record
+
+
+func _position_to_save_array(value: Variant) -> Array[float]:
+	var position_value := Vector3.ZERO
+	if value is Vector3:
+		position_value = value
+	return [position_value.x, position_value.y, position_value.z]
+
+
+func _is_saved_position_array(value: Variant) -> bool:
+	return value is Array and value.size() == 3
+
+
+func _position_from_save_array(value: Array) -> Vector3:
+	return Vector3(float(value[0]), float(value[1]), float(value[2]))
 
 
 func mark_resource_collected(resource_id: String) -> void:

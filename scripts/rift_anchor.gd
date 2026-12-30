@@ -86,14 +86,26 @@ func _make_glow_material(glow_color: Color) -> StandardMaterial3D:
 func get_interaction_label() -> String:
 	return "Activate the Rift Anchor"
 
+func set_activated(value: bool) -> void:
+	_activated = value
+	if not is_instance_valid(_ring_material) or not is_instance_valid(_core_material):
+		return
+	if _activated:
+		_ring_material.emission = Color(0.44, 0.92, 1.0)
+		_ring_material.emission_energy_multiplier = 3.6
+		_core_material.emission = Color(0.22, 0.76, 1.0)
+		_core_material.emission_energy_multiplier = 3.2
+	else:
+		_ring_material.emission = Color(0.12, 0.57, 0.68)
+		_ring_material.emission_energy_multiplier = 1.7
+		_core_material.emission = Color(0.05, 0.35, 0.47)
+		_core_material.emission_energy_multiplier = 1.7
+
+
 func interact(_actor: Node) -> void:
 	if _activated:
 		return
-	_activated = true
-	_ring_material.emission = Color(0.44, 0.92, 1.0)
-	_ring_material.emission_energy_multiplier = 3.6
-	_core_material.emission = Color(0.22, 0.76, 1.0)
-	_core_material.emission_energy_multiplier = 3.2
+	set_activated(true)
 	activated.emit()
 
 func _process(delta: float) -> void:

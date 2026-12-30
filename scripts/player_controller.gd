@@ -61,6 +61,78 @@ func set_world_source(world_source: Node) -> void:
 	_world_source = world_source
 
 
+func get_persistent_state() -> Dictionary:
+	var carried_record := _carried_creature_record.duplicate(true)
+	if carried_record.has("origin_position") and carried_record["origin_position"] is Vector3:
+		carried_record["origin_position"] = _position_to_save_array(carried_record["origin_position"])
+	return {
+		"position": _position_to_save_array(global_position),
+		"yaw": rotation.y,
+		"camera_yaw": _camera_pivot.rotation.y if is_instance_valid(_camera_pivot) else 0.0,
+		"camera_pitch": _camera_pivot.rotation.x if is_instance_valid(_camera_pivot) else deg_to_rad(-14.0),
+		"first_person": _is_first_person,
+		"mouse_sensitivity": mouse_sensitivity,
+		"resource_inventory": _resource_inventory.duplicate(true),
+		"carried_creature": carried_record
+	}
+
+
+func load_persistent_state(state: Dictionary) -> bool:
+	if state.is_empty():
+		return false
+	var position_value = state.get("position", [])
+	if position_value is Array and position_value.size() == 3:
+		global_position = _position_from_save_array(position_value)
+	rotation.y = float(state.get("yaw", rotation.y))
+	if is_instance_valid(_camera_pivot):
+		_camera_pivot.rotation.y = float(state.get("camera_yaw", _camera_pivot.rotation.y))
+		_camera_pivot.rotation.x = clampf(
+			float(state.get("camera_pitch", _camera_pivot.rotation.x)),
+			deg_to_rad(-62.0),
+			deg_to_rad(24.0)
+		)
+	mouse_sensitivity = clampf(float(state.get("mouse_sensitivity", mouse_sensitivity)), 0.001, 0.008)
+	_is_first_person = bool(state.get("first_person", false))
+	if is_instance_valid(_visual_root):
+		_visual_root.visible = not _is_first_person
+	if is_instance_valid(_camera):
+		_camera.fov = 82.0 if _is_first_person else 72.0
+
+	_resource_inventory.clear()
+	var inventory_value = state.get("resource_inventory", {})
+	if inventory_value is Dictionary:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal"]:
+			var amount := clampi(int(inventory_value.get(resource_kind, 0)), 0, 1000000)
+			if amount > 0:
+				_resource_inventory[resource_kind] = amount
+
+	_carried_creature_record.clear()
+	var carried_value = state.get("carried_creature", {})
+	if carried_value is Dictionary and not carried_value.is_empty():
+		var restored_carried := carried_value.duplicate(true)
+		var origin_value = restored_carried.get("origin_position", [])
+		if restored_carried.has("id") and restored_carried.has("species_id") and origin_value is Array and origin_value.size() == 3:
+			restored_carried["origin_position"] = _position_from_save_array(origin_value)
+			_carried_creature_record = restored_carried
+
+	if is_instance_valid(_hud):
+		_hud.call("set_inventory_status", _format_resource_inventory())
+		if has_carried_creature():
+			_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(_carried_creature_record.get("display_name", "CREATURE")).to_upper())
+	_update_capsule_action_label()
+	return true
+
+
+func _position_to_save_array(value: Vector3) -> Array[float]:
+	return [value.x, value.y, value.z]
+
+
+func _position_from_save_array(value: Array) -> Vector3:
+	return Vector3(float(value[0]), float(value[1]), float(value[2]))
+
+
+
+
 func notify_resource_collected(resource_kind: String, display_name: String, quantity: int) -> void:
 	var safe_quantity := maxi(quantity, 1)
 	_resource_inventory[resource_kind] = int(_resource_inventory.get(resource_kind, 0)) + safe_quantity

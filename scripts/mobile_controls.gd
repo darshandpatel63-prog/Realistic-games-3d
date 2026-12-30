@@ -8,6 +8,7 @@ signal training_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
 signal sensitivity_step_requested(step: float)
+signal save_requested
 
 const JOYSTICK_RADIUS := 68.0
 const PAD_SIZE := Vector2(190.0, 190.0)
@@ -73,6 +74,9 @@ func _create_action_buttons() -> void:
 	sensitivity_down.pressed.connect(func(): sensitivity_step_requested.emit(-0.00025))
 	var sensitivity_up := _make_button("LOOK+", 204.0, 108.0)
 	sensitivity_up.pressed.connect(func(): sensitivity_step_requested.emit(0.00025))
+
+	var save_button := _make_button("SAVE", 204.0, 182.0)
+	save_button.pressed.connect(func(): save_requested.emit())
 
 func set_capsule_action_label(value: String) -> void:
 	if is_instance_valid(_capsule_button):
