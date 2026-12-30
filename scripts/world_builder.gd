@@ -12,7 +12,9 @@ const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 var _height_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _ridge_noise: FastNoiseLite
+var _climate_noise: FastNoiseLite
 var _world_streamer: Node3D
+var _foliage_material: ShaderMaterial
 
 func build_world() -> void:
 	_configure_noise()
@@ -53,6 +55,36 @@ func _configure_noise() -> void:
 	_ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_ridge_noise.frequency = 0.0085
 	_ridge_noise.fractal_octaves = 3
+
+	_climate_noise = FastNoiseLite.new()
+	_climate_noise.seed = world_seed + 335921
+	_climate_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_climate_noise.frequency = 0.0017
+	_climate_noise.fractal_octaves = 3
+	_climate_noise.fractal_gain = 0.52
+
+func get_temperature_celsius(world_x: float, world_y: float, world_z: float) -> float:
+	var regional_heat := _climate_noise.get_noise_2d(world_x, world_z) * 8.0
+	var local_variation := _detail_noise.get_noise_2d(world_x * 0.34 + 612.0, world_z * 0.34 - 241.0) * 2.0
+	var altitude_cooling := maxf(world_y, 0.0) * 0.055
+	return 21.5 + regional_heat + local_variation - altitude_cooling
+
+func get_temperature_zone(world_x: float, world_y: float, world_z: float) -> String:
+	var temperature := get_temperature_celsius(world_x, world_y, world_z)
+	if temperature < 5.0:
+		return "FROST"
+	if temperature < 12.0:
+		return "COLD"
+	if temperature < 22.0:
+		return "TEMPERATE"
+	if temperature < 29.0:
+		return "WARM"
+	return "HOT"
+
+func set_environment_wind(strength: float, direction: Vector2) -> void:
+	if is_instance_valid(_foliage_material):
+		_foliage_material.set_shader_parameter("wind_strength", clampf(strength, 0.0, 1.0))
+		_foliage_material.set_shader_parameter("wind_direction", direction.normalized())
 
 func get_height(x: float, z: float) -> float:
 	var broad := _height_noise.get_noise_2d(x, z) * 12.0
@@ -231,11 +263,16 @@ func _create_forest() -> void:
 shader_type spatial;
 render_mode cull_back;
 
+uniform float wind_strength : hint_range(0.0, 1.0) = 0.18;
+uniform vec2 wind_direction = vec2(-0.88, 0.47);
+
 void vertex() {
 	float height_weight = clamp(UV.y, 0.0, 1.0);
 	float phase = TIME * 1.25 + float(INSTANCE_ID) * 0.71 + VERTEX.y * 0.8;
-	VERTEX.x += sin(phase) * 0.10 * height_weight;
-	VERTEX.z += cos(phase * 0.72) * 0.035 * height_weight;
+	float broad_sway = sin(phase) * 0.10 + cos(phase * 0.43) * 0.025;
+	float gust = 0.78 + 0.22 * sin(TIME * 0.38 + float(INSTANCE_ID) * 1.9);
+	VERTEX.x += broad_sway * wind_direction.x * wind_strength * gust * height_weight;
+	VERTEX.z += cos(phase * 0.72) * 0.035 * wind_direction.y * wind_strength * gust * height_weight;
 }
 
 void fragment() {
@@ -243,9 +280,11 @@ void fragment() {
 	ROUGHNESS = 0.92;
 }
 """
-	var foliage_material := ShaderMaterial.new()
-	foliage_material.shader = foliage_shader
-	foliage_mesh.material = foliage_material
+	_foliage_material = ShaderMaterial.new()
+	_foliage_material.shader = foliage_shader
+	_foliage_material.set_shader_parameter("wind_strength", 0.18)
+	_foliage_material.set_shader_parameter("wind_direction", Vector2(-0.88, 0.47))
+	foliage_mesh.material = _foliage_material
 
 	var trunks := MultiMesh.new()
 	trunks.transform_format = MultiMesh.TRANSFORM_3D
