@@ -114,7 +114,9 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Add craftable clothing upgrades, portable shelters, and equipment durability.
 - [x] Add tool-gated multi-hit mining for iron, quartz, and lumen nodes, plus saved partial mining progress.
 - [x] Add a generated Frontier Workbench with Stone → Iron → Crystal Pickaxe upgrades, resource costs, and saved tool tier.
-- [ ] Add fishing, cooking, farming, craftable resource/tool recipes, and portable storage.
+- [x] Add deterministic shore fishing spots in suitable low coastal terrain, renewable raw-fish catches, and per-spot cooldown persistence.
+- [x] Add a generated starter campfire that converts one raw fish into one cooked fish; cooked fish restores 52 hunger and is consumed before rations/berries.
+- [ ] Add farming, broader cooking recipes, craftable resource/tool recipes, and portable storage.
 - [ ] Balance survival drain and recovery rates on an actual Android device.
 
 ## Phase 07 — Building and civilization

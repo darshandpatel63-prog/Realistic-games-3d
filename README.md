@@ -32,7 +32,7 @@ The first vertical slice is a small frontier region containing:
 - A lightweight HUD showing the current objective, interaction prompt, resource pouch, and survival vitals.
 - A survival core tracking health, stamina, hunger, hydration, and body temperature. Running drains stamina; rest recovers it; hunger and hydration drain slowly; cold, heat, wind, and rain affect core temperature. A starter Trail Cloak reduces cold exposure, while the code-generated Wayfarer Shelter blocks much of the wind/rain and moderates heat.
 - Mining requires repeated E/USE strikes: iron takes two, quartz three, and rare Lumen four with a Stone Pickaxe. A Frontier Workbench near the starting shelter upgrades the pickaxe to Iron (6 Iron + 3 Quartz) and then Crystal (10 Iron + 6 Quartz + 2 Lumen). Stronger pickaxes reduce the number of strikes; partial mining and tool tier are saved.
-- Three starter food rations and three clean-water portions per new expedition, plus renewable wild-berry bushes and rare clear springs. Gather with E/USE, eat rations or berries with F/FOOD, and drink clean water with G/WATER.
+- Three starter food rations and three clean-water portions per new expedition, plus renewable wild-berry bushes, rare clear springs, and coastal fishing spots. Gather with E/USE, cook raw fish at the campfire, eat cooked food or berries with F/FOOD, and drink clean water with G/WATER.
 - A title menu with three independent save slots, Continue, New Expedition, overwrite confirmation, and slot deletion.
 
 This is a foundation, not a claim that the full multi-planet game is already complete.
@@ -52,27 +52,27 @@ This is a foundation, not a claim that the full multi-planet game is already com
 | Look | Mouse (click the game to capture; Esc releases) |
 | Sprint | Shift |
 | Jump | Space |
-| Interact / mine / use workbench | E |
+| Interact / mine / workbench / fish / cook | E |
 | Capture / release a calm wild creature | C |
 | Train a nearby bonded companion | T |
-| Eat a food ration | F |
+| Eat the best available cooked fish / ration / berries | F |
 | Drink clean water | G |
 | Save game | F5 |
 | Switch first/third person | V |
 | Decrease look sensitivity | [ |
 | Increase look sensitivity | ] |
 
-On Android, use the on-screen virtual joystick, Jump, Run, Use (including mining and workbench upgrades), Capsule, TRAIN, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
+On Android, use the on-screen virtual joystick, Jump, Run, Use (including mining, fishing, workbench upgrades, and campfire cooking), Capsule, TRAIN, FOOD, WATER, SAVE, View, LOOK-, and LOOK+ controls. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
 ## Save slots, Continue, and New Expedition
 
 The game opens with a local expedition menu. It provides **Continue**, **New Expedition**, and **Save Slots**. Three independent local slots can hold separate worlds. Continue opens the most recently saved valid slot; Save Slots lets you load or delete a selected expedition. Starting a new expedition in an occupied slot requires an explicit overwrite confirmation.
 
-Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including forage), survival vitals, starter food/water stock, and Rift Anchor objective state.
+Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, renewable-source cooldowns, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory (including forage, raw fish, and cooked fish), survival vitals, starter food/water stock, and Rift Anchor objective state.
 
 The previous single-save format is detected as a legacy expedition and copied into Slot 1 on first load; the original legacy file is left in place until Slot 1 is explicitly deleted. Starting a new expedition generates a new world seed. All saves stay on the device—there is no account or cloud sync.
 
-Procedural terrain and assets are regenerated from the selected world's seed. Wild berry and clear-spring cooldowns are saved per source, so chunk reloads and application restarts do not reset their regrowth timers. Partial ore-mining strikes and the equipped pickaxe tier are also saved. Detailed creature hunger/health, weather/time progression, future mission systems, and arbitrary player-built structures are not yet persisted. Containers with capacity management, fishing, cooking, farming, craftable tool recipes, and equipment durability remain future survival slices.
+Procedural terrain and assets are regenerated from the selected world's seed. Wild berry and clear-spring cooldowns are saved per source, so chunk reloads and application restarts do not reset their regrowth timers. Partial ore-mining strikes and the equipped pickaxe tier are also saved. Detailed creature hunger/health, weather/time progression, future mission systems, and arbitrary player-built structures are not yet persisted. Containers with capacity management, farming, broader cooking recipes, craftable food/tool recipes, and equipment durability remain future survival slices.
 
 ## Manual multi-platform builds
 
@@ -84,7 +84,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_smoke.gd`, `tests/survival_vitals_smoke.gd`, `tests/renewable_gathering_smoke.gd`, and `tests/thermal_protection_smoke.gd` and `tests/mining_progression_smoke.gd` for a Godot 4.8-capable validation host; the persistence test also covers the three-slot manager and slot selection. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. All six test files are committed as source, but none has been executed in this environment. The renewable-gathering source test covers deterministic spawn output, safe-source types, cooldown claims, save restoration, and wild-food consumption. The thermal-protection source test covers cold protection from clothing and shelter, hot-weather shelter moderation, shelter boundary checks, and equipment save restoration. The mining-progression source test covers node hardness, multi-hit collection, partial-damage persistence, workbench upgrades, tool costs, and pickaxe save restoration. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_smoke.gd`, `tests/survival_vitals_smoke.gd`, `tests/renewable_gathering_smoke.gd`, and `tests/thermal_protection_smoke.gd`, `tests/mining_progression_smoke.gd`, and `tests/fishing_cooking_smoke.gd` for a Godot 4.8-capable validation host; the persistence test also covers the three-slot manager and slot selection. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. All seven test files are committed as source, but none has been executed in this environment. The renewable-gathering source test covers deterministic spawn output, safe-source types, cooldown claims, save restoration, and wild-food consumption. The thermal-protection source test covers cold protection from clothing and shelter, hot-weather shelter moderation, shelter boundary checks, and equipment save restoration. The mining-progression source test covers node hardness, multi-hit collection, partial-damage persistence, workbench upgrades, tool costs, and pickaxe save restoration. The fishing/cooking source test covers deterministic shore-source placement, fishing cooldown persistence, raw-fish inventory, campfire conversion, cooked-fish nutrition, and player save/load. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 

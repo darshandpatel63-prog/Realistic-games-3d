@@ -3,6 +3,7 @@ extends Node3D
 const RiftAnchorScript = preload("res://scripts/rift_anchor.gd")
 const WorldStreamerScript = preload("res://scripts/world_streamer.gd")
 const ToolWorkbenchScript = preload("res://scripts/tool_workbench.gd")
+const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
 
 @export var world_seed: int = 6042026
 @export var world_size: float = 260.0
@@ -34,6 +35,7 @@ func build_world() -> void:
 	_create_nature_assets()
 	_create_survival_shelter()
 	_create_tool_workbench()
+	_create_cooking_campfire()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -181,6 +183,45 @@ func get_chunk_gatherable_spawns(coordinate: Vector2i, chunk_size: float) -> Arr
 				"local_position": Vector3(local_x, height, local_z)
 			})
 			break
+
+	return spawns
+
+
+
+func get_chunk_fishing_spawns(coordinate: Vector2i, chunk_size: float) -> Array[Dictionary]:
+	var spawns: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	var seed_value := world_seed + coordinate.x * 17863 + coordinate.y * 31991 + 918233
+	rng.seed = int(abs(seed_value))
+	var origin_x := float(coordinate.x) * chunk_size
+	var origin_z := float(coordinate.y) * chunk_size
+
+	# Place fishing access on gentle land just above the generated sea plane.
+	for attempt in range(42):
+		var local_x := rng.randf_range(7.0, chunk_size - 7.0)
+		var local_z := rng.randf_range(7.0, chunk_size - 7.0)
+		var world_x := origin_x + local_x
+		var world_z := origin_z + local_z
+		if Vector2(world_x, world_z).length() < 38.0:
+			continue
+		if Vector2(world_x - 42.0, world_z + 52.0).length() < 21.0:
+			continue
+		var height := get_height(world_x, world_z)
+		if height < -3.55 or height > 1.2:
+			continue
+		if get_moisture(world_x, world_z) < 0.28:
+			continue
+		var slope_x := absf(get_height(world_x + 1.4, world_z) - get_height(world_x - 1.4, world_z))
+		var slope_z := absf(get_height(world_x, world_z + 1.4) - get_height(world_x, world_z - 1.4))
+		if maxf(slope_x, slope_z) > 2.8:
+			continue
+		spawns.append({
+			"id": "%d:%d:fishing:shore" % [coordinate.x, coordinate.y],
+			"amount": 2,
+			"cooldown": 300,
+			"local_position": Vector3(local_x, height + 0.08, local_z)
+		})
+		break
 
 	return spawns
 
@@ -1236,6 +1277,13 @@ func _create_tool_workbench() -> void:
 	bench.name = "FrontierToolWorkbench"
 	bench.position = Vector3(4.2, get_height(4.2, -5.0), -5.0)
 	add_child(bench)
+
+
+func _create_cooking_campfire() -> void:
+	var campfire := CookingCampfireScript.new()
+	campfire.name = "FrontierCookingCampfire"
+	campfire.position = Vector3(-2.4, get_height(-2.4, -6.2), -6.2)
+	add_child(campfire)
 
 
 func _create_water() -> void:

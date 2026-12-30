@@ -125,7 +125,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "clean_water"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -461,6 +461,17 @@ func _get_capsule_release_position() -> Vector3:
 func eat_ration() -> void:
 	if not is_instance_valid(_survival_vitals):
 		return
+	if int(_resource_inventory.get("cooked_fish", 0)) > 0:
+		if not _survival_vitals.consume_cooked_fish():
+			if is_instance_valid(_hud):
+				_hud.call("show_message", "HUNGER IS ALREADY FULL")
+			return
+		consume_resource("cooked_fish", 1)
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "COOKED FISH EATEN  /  HUNGER +52")
+		_update_survival_hud(true)
+		return
+
 	var ration_count := int(_resource_inventory.get("food_ration", 0))
 	if ration_count > 0:
 		if not _survival_vitals.consume_ration():
@@ -485,6 +496,19 @@ func eat_ration() -> void:
 	if is_instance_valid(_hud):
 		_hud.call("show_message", "WILD BERRIES EATEN  /  HUNGER RESTORED")
 	_update_survival_hud(true)
+
+
+func cook_fish() -> bool:
+	if int(_resource_inventory.get("raw_fish", 0)) < 1:
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "NO RAW FISH  /  FISH AT A SHORE")
+		return false
+	if not consume_resource("raw_fish", 1):
+		return false
+	notify_resource_collected("cooked_fish", "Cooked Fish", 1)
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "FRESH FISH COOKED  /  READY TO EAT")
+	return true
 
 
 func drink_water() -> void:
@@ -565,9 +589,11 @@ func _format_resource_inventory() -> String:
 		"lumen_crystal": "LUMEN",
 		"food_ration": "RATIONS",
 		"wild_food": "BERRIES",
+		"raw_fish": "RAW FISH",
+		"cooked_fish": "COOKED FISH",
 		"clean_water": "WATER"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "clean_water"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
