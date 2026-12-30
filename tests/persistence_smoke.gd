@@ -3,6 +3,7 @@ extends SceneTree
 const WorldBuilderScript = preload("res://scripts/world_builder.gd")
 const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 const SaveManagerScript = preload("res://scripts/save_manager.gd")
+const MainMenuScript = preload("res://scripts/main_menu.gd")
 
 var _checks_passed := 0
 var _failures: Array[String] = []
@@ -59,9 +60,55 @@ func _run() -> void:
 
 	var save_manager = SaveManagerScript.new()
 	root.add_child(save_manager)
+	_check(int(save_manager.call("get_slot_count")) == 3, "Save manager exposes three independent local slots")
+	_check(save_manager.call("get_slot_path", 1) == "user://riftbound_saves/slot_1.json", "First slot uses its dedicated save file")
+	_check(save_manager.call("get_slot_path", 3) == "user://riftbound_saves/slot_3.json", "Third slot uses its dedicated save file")
+	_check(str(save_manager.call("get_slot_path", 4)).is_empty(), "Out-of-range slot IDs do not produce a path")
+	_check(not bool(save_manager.call("begin_new_expedition", 4)), "New expedition rejects an invalid slot")
+	_check(bool(save_manager.call("begin_new_expedition", 2)), "New expedition can select slot two")
+	_check(int(save_manager.call("get_active_slot_id")) == 2, "Selected slot becomes the active save target")
+	var slot_listing: Array = save_manager.call("list_slots")
+	_check(slot_listing.size() == 3, "Slot browser always returns three slot entries")
+	_check(not bool(save_manager.call("delete_slot", 4)), "Slot deletion rejects an invalid slot ID")
+	var slot_cards: Array[Dictionary] = [
+		{"slot_id": 1, "occupied": false, "valid": false, "status": "EMPTY", "summary": "Empty slot.", "saved_at_unix": 0},
+		{"slot_id": 2, "occupied": true, "valid": true, "status": "READY", "summary": "Saved expedition.", "saved_at_unix": 100},
+		{"slot_id": 3, "occupied": false, "valid": false, "status": "EMPTY", "summary": "Empty slot.", "saved_at_unix": 0}
+	]
+	var menu = MainMenuScript.new()
+	root.add_child(menu)
+	menu.call("configure", slot_cards, 2)
+	await process_frame
+	var chosen_new_slots: Array[int] = []
+	var chosen_continue_slots: Array[int] = []
+	menu.new_expedition_requested.connect(func(slot_id: int): chosen_new_slots.append(slot_id))
+	menu.continue_requested.connect(func(slot_id: int): chosen_continue_slots.append(slot_id))
+	menu.call("_on_new_slot_selected", 1)
+	_check(chosen_new_slots == [1], "Empty slot starts a new expedition without an overwrite prompt")
+	menu.configure(slot_cards, 2)
+	await process_frame
+	menu.call("_on_new_slot_selected", 2)
+	await process_frame
+	_check(chosen_new_slots.size() == 1, "Occupied slot requires overwrite confirmation before starting")
+	var menu_content: VBoxContainer = menu.get("_content")
+	var overwrite_button := menu_content.get_child(3) as Button
+	_check(is_instance_valid(overwrite_button) and overwrite_button.text == "OVERWRITE  /  START NEW", "Occupied slot confirmation exposes the explicit overwrite action")
+	if is_instance_valid(overwrite_button):
+		overwrite_button.pressed.emit()
+	_check(chosen_new_slots == [1, 2], "Confirming overwrite emits the selected slot ID")
+	menu.call("_show_home")
+	await process_frame
+	var home_content: VBoxContainer = menu.get("_content")
+	var continue_button := home_content.get_child(3) as Button
+	_check(is_instance_valid(continue_button) and not continue_button.disabled, "Continue is enabled when a valid latest slot exists")
+	if is_instance_valid(continue_button):
+		continue_button.pressed.emit()
+	_check(chosen_continue_slots == [2], "Continue opens the most recently saved valid slot")
+
 	var payload: Dictionary = save_manager.call("create_payload", world, player)
 	_check(not payload.is_empty(), "Save manager creates a versioned world/player payload")
 	_check(int(payload.get("schema_version", 0)) == 1, "Save payload carries schema version one")
+	_check(int(payload.get("slot_id", 0)) == 2, "Save payload records its selected slot ID")
 
 	var json_text := JSON.stringify(payload, "\t", true, true)
 	var parse_result: Dictionary = save_manager.call("parse_payload_text", json_text)
@@ -113,6 +160,10 @@ func _run() -> void:
 	unsupported_payload["schema_version"] = 999
 	var unsupported_result: Dictionary = save_manager.call("parse_payload_text", JSON.stringify(unsupported_payload))
 	_check(not bool(unsupported_result.get("ok", false)), "Unknown save versions are rejected safely")
+	var invalid_slot_payload := payload.duplicate(true)
+	invalid_slot_payload["slot_id"] = 7
+	var invalid_slot_result: Dictionary = save_manager.call("parse_payload_text", JSON.stringify(invalid_slot_payload))
+	_check(not bool(invalid_slot_result.get("ok", false)), "Payloads with invalid slot IDs are rejected safely")
 
 	print("PERSISTENCE SMOKE TEST SOURCE: %d checks, %d failures." % [_checks_passed, _failures.size()])
 	for failure in _failures:

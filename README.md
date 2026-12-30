@@ -24,12 +24,13 @@ The first vertical slice is a small frontier region containing:
 - A player-following GPU rain effect, weather-driven wind, and moving tree crowns.
 - Seeded regional climate and altitude-based temperature zones, with live in-game temperature and wind readings.
 - Procedural ambient wind, forest and rain audio plus chunk-based code-generated songbirds with spatial chirps; no imported audio or 3D models.
-- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands with cross-chunk travel and same-session position restoration, two-rank Trail Training, and non-lethal Field Capsule transport.
+- Two code-generated herbivores—Mossback lowland grazer and Ridgehorn highland grazer—with distinct habitats, herd alarm response, species-matched grass/alpine-moss foraging, regrowing food patches, Field Notes discovery, Lumen-based taming, interactive Follow/Stay companion commands with cross-chunk travel and save-slot position restoration, two-rank Trail Training, and non-lethal Field Capsule transport.
 - A rare code-generated Shadeprowler predator that patrols local territories, detects nearby wild herbivores, chases and bites them; wounded prey flee and can be defeated after repeated attacks. Bonded companions are excluded from its prey registry.
 - A third-person player controller with keyboard/mouse input.
 - Mobile touch movement and action controls.
 - A code-generated Rift Anchor that can be activated in-world.
 - A lightweight HUD showing the current objective and interaction prompt.
+- A title menu with three independent save slots, Continue, New Expedition, overwrite confirmation, and slot deletion.
 
 This is a foundation, not a claim that the full multi-planet game is already complete.
 
@@ -58,11 +59,15 @@ This is a foundation, not a claim that the full multi-planet game is already com
 
 On Android, use the on-screen virtual joystick, Jump, Run, Use, Capsule, TRAIN, SAVE, View, LOOK-, and LOOK+ controls. The SAVE button writes a local checkpoint. Trail Training costs 2 Quartz for rank 1 and 3 Quartz for rank 2; each rank improves following speed and keeps the companion closer in trail formation. Calm a wild creature with one Lumen Crystal, then use CAPSULE to secure it (1 Quartz). Use the same control to release it in suitable habitat. Drag on the right side of the screen to look around.
 
-## Local save and restore
+## Save slots, Continue, and New Expedition
 
-RIFTBOUND automatically saves locally every 60 seconds and when the app is closed or paused. Desktop players can also press **F5**; Android players can tap **SAVE**. The versioned JSON save stores the world seed, collected resource IDs, Field Notes, bonded companion positions and commands, Trail Training ranks, Field Capsule transport state, player position/camera, and resource inventory. The save is kept under Godot's `user://` data directory on the device; it does not use an account or cloud service. A previous save is retained as a backup, and the game attempts backup recovery if the newest file is invalid.
+The game opens with a local expedition menu. It provides **Continue**, **New Expedition**, and **Save Slots**. Three independent local slots can hold separate worlds. Continue opens the most recently saved valid slot; Save Slots lets you load or delete a selected expedition. Starting a new expedition in an occupied slot requires an explicit overwrite confirmation.
 
-Procedural terrain and assets are regenerated from the saved world seed. Detailed creature needs, weather/time progression, missions beyond the initial Rift Anchor objective, and arbitrary player-built structures are not yet persisted.
+Each slot stores its own versioned JSON save and recovery backup under Godot's `user://riftbound_saves/` directory. A 60-second autosave, desktop **F5**, Android **SAVE**, and app pause/close notifications write to the active slot. The save contains the world seed, collected resource IDs, Field Notes, companions and their positions/commands/training, Field Capsule transport state, player position/camera, resource inventory, and Rift Anchor objective state.
+
+The previous single-save format is detected as a legacy expedition and copied into Slot 1 on first load; the original legacy file is left in place until Slot 1 is explicitly deleted. Starting a new expedition generates a new world seed. All saves stay on the device—there is no account or cloud sync.
+
+Procedural terrain and assets are regenerated from the selected world's seed. Detailed creature hunger/health, weather/time progression, future mission systems, and arbitrary player-built structures are not yet persisted.
 
 ## Manual multi-platform builds
 
@@ -74,7 +79,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd` and `tests/persistence_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd` and `tests/persistence_smoke.gd` for a Godot 4.8-capable validation host; the persistence test also covers the three-slot manager and slot selection. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, Lumen-based taming thresholds, Follow/Stay companion commands, two-rank companion training, non-lethal capture and safe relocation, session record restoration, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 
@@ -94,6 +99,6 @@ The repository includes `tests/creature_ecology_smoke.gd` and `tests/persistence
 
 ## Status
 
-**Prototype stage — Phase 05 creature ecology, companion travel, and versioned local save/load added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
+**Prototype stage — creature ecology, companion travel, three-slot expedition menu, and versioned local save/load added in source; engine/runtime acceptance pending. Manual platform build workflow is configured but remains unvalidated.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.

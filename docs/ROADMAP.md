@@ -69,12 +69,12 @@ The game is developed as one repository and one coherent project. Each milestone
 - Rare deterministic Shadeprowler predator spawns only in chunks with herbivores, positioned away from protected clearings and within a local hunting territory.
 - Code-generated Shadeprowler patrol, local prey lookup, bounded chase, timed bite attacks, and rest behaviour. The predator only hunts herbivores in its owning chunk.
 - Herbivore health, predator damage response, flee reaction when wounded, and removal from the active scene after three standard bites.
-- Per-species observation range, observe interaction, and session-only Field Notes discovery records.
-- Lumen-based taming: Mossbacks bond after two Lumen Crystal offerings; Ridgehorns need three. Each offering briefly calms a partially bonded wild creature, giving the player a short window to approach again.
-- Bonded companions receive a small generated glowing sigil, follow the player across streamed terrain chunks, ignore normal herd/predator targeting, and are restored from a stable session record when their current chunk is streamed again.
-- Interacting with a bonded companion toggles its command between FOLLOW and STAY. Position and command are retained across chunk unload/reload during the current run; a recreated companion resumes its stored command.
-- A calm wild herbivore can be secured non-lethally in a one-creature Field Capsule after one Lumen Crystal calms it; one Quartz stabilizes the capsule. The player can carry one creature and release it only in a suitable species habitat. Relocated IDs suppress their original habitat spawn and are recreated in the destination chunk during the same session.
-- Bonded companions support two session-persistent Trail Training ranks. Rank 1 costs two Quartz; rank 2 costs three Quartz. Each rank increases bounded follow speed and tightens the trailing gap; training is restored when the creature's chunk reloads.
+- Per-species observation range, observe interaction, and Field Notes discovery records persisted in the selected local save slot.
+- Lumen-based taming: Mossbacks bond after two Lumen Crystal offerings; Ridgehorns need three. Each offering briefly calms a partially bonded wild creature, giving the player a short window to approach again. Bonded records persist across application restarts in the active save slot.
+- Bonded companions receive a small generated glowing sigil, follow the player across streamed terrain chunks, ignore normal herd/predator targeting, and are restored from the active local save slot when their current chunk is streamed again.
+- Interacting with a bonded companion toggles its command between FOLLOW and STAY. Position and command are retained across chunk unload/reload and application restarts; a recreated companion resumes its stored command from the active slot.
+- A calm wild herbivore can be secured non-lethally in a one-creature Field Capsule after one Lumen Crystal calms it; one Quartz stabilizes the capsule. The player can carry one creature and release it only in a suitable species habitat. Relocated IDs suppress their original habitat spawn and are recreated in the destination chunk after an application restart.
+- Bonded companions support two persistent Trail Training ranks stored in the active local slot. Rank 1 costs two Quartz; rank 2 costs three Quartz. Each rank increases bounded follow speed and tightens the trailing gap; training is restored when the creature's chunk reloads.
 - Player inventory supports safe resource consumption for gameplay interactions, with live HUD totals refreshed after each offering. A versioned local JSON save now preserves inventory, world seed, collected node IDs, Field Notes, companion records/positions/commands/training, Field Capsule transport state, and player transform/camera state across app restarts.
 - Expanded headless smoke-test source at `tests/creature_ecology_smoke.gd` covers deterministic herbivore/predator spawns, habitat constraints, group density, food seeking/depletion, Lumen bonding thresholds for both species, Follow/Stay commands, two-rank Trail Training, companion follow, same-session record restoration, prey lookup, damage/flee response, distinct Field Notes records, and herd alarm propagation.
 
@@ -85,10 +85,10 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add deterministic species-matched edible grass/alpine-moss patches, bounded foraging search, consumption, and timed regrowth.
 - [x] Add rare local Shadeprowler predators, herbivore targeting, timed attacks, prey damage/fleeing, and defeat handling.
 - [x] Add Lumen Crystal-based trust/taming for Mossback (2 offerings) and Ridgehorn (3 offerings), short calm windows, generated bond sigil, and within-chunk companion follow.
-- [x] Restore bonded status from stable creature IDs when a terrain chunk is recreated in the same game session; bonded companions are not predator prey.
+- [x] Restore bonded status from stable creature IDs using local save data when a terrain chunk is recreated; bonded companions are not predator prey.
 - [x] Add interaction-based Follow/Stay commands with contextual prompts and HUD confirmation for bonded companions.
-- [x] Add non-lethal one-creature Field Capsule capture, Quartz stabilization, safe habitat release, and same-session relocation records.
-- [x] Add two-rank Trail Training, Quartz costs, follow-speed and food-sense bonuses, and same-session training restoration.
+- [x] Add non-lethal one-creature Field Capsule capture, Quartz stabilization, safe habitat release, and persistent relocation records in the active local slot.
+- [x] Add two-rank Trail Training, Quartz costs, follow-speed and food-sense bonuses, and persistent training restoration from the active local slot.
 - [x] Add cross-chunk companion travel with deferred destination loading, safe actor reparenting, stable IDs, and same-session position/command restoration.
 - [x] Add a versioned local save with atomic temporary-file replacement, a rotating backup, corruption checks, and startup recovery.
 - [ ] Profile creature count, processing cost, and Android frame time on a physical device.

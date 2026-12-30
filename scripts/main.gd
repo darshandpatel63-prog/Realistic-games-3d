@@ -5,26 +5,75 @@ const PlayerControllerScript = preload("res://scripts/player_controller.gd")
 const GameHUDScript = preload("res://scripts/game_hud.gd")
 const EnvironmentControllerScript = preload("res://scripts/environment_controller.gd")
 const SaveManagerScript = preload("res://scripts/save_manager.gd")
+const MainMenuScript = preload("res://scripts/main_menu.gd")
 
 var _save_manager: Node
+var _main_menu
+
 
 func _ready() -> void:
 	_save_manager = SaveManagerScript.new()
 	_save_manager.name = "LocalSaveManager"
 	add_child(_save_manager)
-	var load_result: Dictionary = _save_manager.call("read_existing_save")
-	var has_saved_game := bool(load_result.get("ok", false))
-	var saved_payload: Dictionary = load_result.get("data", {}) if has_saved_game else {}
 
+	_main_menu = MainMenuScript.new()
+	_main_menu.name = "ExpeditionMenu"
+	add_child(_main_menu)
+	_main_menu.continue_requested.connect(_on_continue_requested)
+	_main_menu.new_expedition_requested.connect(_on_new_expedition_requested)
+	_main_menu.delete_slot_requested.connect(_on_delete_slot_requested)
+	_refresh_menu()
+
+
+func _refresh_menu(message: String = "") -> void:
+	if not is_instance_valid(_main_menu) or not is_instance_valid(_save_manager):
+		return
+	var slots: Array = _save_manager.call("list_slots")
+	var latest_slot_id := int(_save_manager.call("get_latest_slot_id"))
+	_main_menu.call("configure", slots, latest_slot_id)
+	if not message.is_empty():
+		_main_menu.call("show_error", message)
+
+
+func _on_continue_requested(slot_id: int) -> void:
+	var result: Dictionary = _save_manager.call("load_slot", slot_id)
+	if not bool(result.get("ok", false)):
+		_refresh_menu(str(result.get("message", "Could not load this expedition.")))
+		return
+	_start_expedition(slot_id, result.get("data", {}), bool(result.get("recovered_backup", false)))
+
+
+func _on_new_expedition_requested(slot_id: int) -> void:
+	if not bool(_save_manager.call("begin_new_expedition", slot_id)):
+		_refresh_menu("Choose a valid save slot.")
+		return
+	_start_expedition(slot_id, {}, false)
+
+
+func _on_delete_slot_requested(slot_id: int) -> void:
+	var deleted := bool(_save_manager.call("delete_slot", slot_id))
+	var message := "SLOT %d DELETED" % slot_id if deleted else "SLOT %d COULD NOT BE DELETED" % slot_id
+	_refresh_menu(message)
+
+
+func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup: bool) -> void:
+	if is_instance_valid(_main_menu):
+		_main_menu.queue_free()
+
+	var has_saved_game := not saved_payload.is_empty()
 	var environment_controller = EnvironmentControllerScript.new()
 	environment_controller.name = "LivingEnvironment"
 	add_child(environment_controller)
 
 	var world = WorldBuilderScript.new()
 	world.name = "ProceduralFrontier"
-	add_child(world)
-	if has_saved_game and saved_payload.get("world", null) is Dictionary:
+	if has_saved_game:
 		world.call("load_persistent_state", saved_payload.get("world", {}))
+	else:
+		var seed_generator := RandomNumberGenerator.new()
+		seed_generator.randomize()
+		world.world_seed = seed_generator.randi() & 0x7fffffff
+	add_child(world)
 	world.set_wildlife_audio(environment_controller)
 	world.build_world()
 	environment_controller.set_world_reference(world)
@@ -38,7 +87,7 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.set_world_source(world)
-	if has_saved_game and saved_payload.get("player", null) is Dictionary:
+	if has_saved_game:
 		player.call("load_persistent_state", saved_payload.get("player", {}))
 	else:
 		player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
@@ -54,7 +103,7 @@ func _ready() -> void:
 	hud.name = "GameHUD"
 	add_child(hud)
 	player.set_hud(hud)
-	_save_manager.call("configure", world, player, hud)
+	_save_manager.call("configure", world, player, hud, slot_id)
 	hud.save_requested.connect(func(): _save_manager.call("save_game", true))
 	environment_controller.environment_status_changed.connect(hud.set_environment_status)
 	hud.set_environment_status(environment_controller.get_status_text())
@@ -73,18 +122,22 @@ func _ready() -> void:
 		hud.set_objective("OBJECTIVE COMPLETE  /  The Rift Anchor is online")
 	else:
 		hud.set_objective("OBJECTIVE 01  /  Find and activate the Rift Anchor")
+
 	if has_saved_game:
-		var restore_message := "SAVE RESTORED  /  YOUR FRONTIER CONTINUES"
-		if bool(load_result.get("recovered_backup", false)):
-			restore_message = "BACKUP RESTORED  /  YOUR FRONTIER CONTINUES"
+		var restore_message := "SAVE RESTORED  /  SLOT %d" % slot_id
+		if recovered_backup:
+			restore_message = "BACKUP RESTORED  /  SLOT %d" % slot_id
 		hud.show_message(restore_message)
 	else:
-		hud.show_message("FRONTIER SECTOR 01  —  Welcome, explorer")
+		hud.show_message("NEW FRONTIER  /  SLOT %d  —  Welcome, explorer" % slot_id)
+	_save_manager.call("save_game", false)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
 		if is_instance_valid(_save_manager):
 			_save_manager.call("save_game", true)
+
 
 func _on_rift_activated(hud: Node, world: Node) -> void:
 	world.call("set_rift_anchor_activated", true)
