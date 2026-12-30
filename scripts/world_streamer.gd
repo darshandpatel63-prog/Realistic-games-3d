@@ -3,6 +3,7 @@ extends Node3D
 const ResourceNodeScript = preload("res://scripts/resource_node.gd")
 const WildlifeBirdScript = preload("res://scripts/wildlife_bird.gd")
 const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
+const CreatureHerdScript = preload("res://scripts/creature_herd.gd")
 
 @export var chunk_size: float = 64.0
 @export_range(1, 4, 1) var active_radius: int = 2
@@ -300,6 +301,13 @@ func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
 		return
 
 	var spawns: Array = _world_source.call("get_chunk_creature_spawns", coordinate, chunk_size)
+	if spawns.is_empty():
+		return
+
+	var herd_manager = CreatureHerdScript.new()
+	herd_manager.name = "CreatureHerdCoordinator"
+	chunk.add_child(herd_manager)
+
 	for spawn in spawns:
 		if not spawn is Dictionary:
 			continue
@@ -314,7 +322,9 @@ func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
 			spawn.get("local_position", Vector3.ZERO),
 			int(spawn.get("seed", 1)),
 			_world_source,
-			_target
+			_target,
+			str(spawn.get("species", "mossback")),
+			herd_manager
 		)
 		chunk.add_child(creature)
 
