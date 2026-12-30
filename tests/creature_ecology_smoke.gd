@@ -177,8 +177,8 @@ func _run() -> void:
 		await process_frame
 
 		_check(creature.is_in_group("interactable"), "Mossback joins the existing interaction group")
-		_check(creature.call("get_interaction_label") == "Observe Mossback", "Mossback exposes its observation prompt")
-		_check(ridgehorn.call("get_interaction_label") == "Observe Ridgehorn", "Ridgehorn exposes its own observation prompt")
+		_check(creature.call("get_interaction_label") == "Offer Lumen Crystal to Mossback (0/2)", "Mossback exposes its Lumen bonding prompt")
+		_check(ridgehorn.call("get_interaction_label") == "Offer Lumen Crystal to Ridgehorn (0/3)", "Ridgehorn exposes its Lumen bonding prompt")
 		_check(
 			float(creature.call("get_interaction_range")) > float(creature.get("alert_radius")),
 			"Mossback observation range is longer than its flee alert radius"
@@ -251,13 +251,17 @@ func _run() -> void:
 		_check(int(creature.get("_state")) == 6, "Stay command enters the dedicated STAY behavior")
 		_check(creature.call("get_interaction_label") == "Ask Mossback to follow", "Staying companion prompt offers the Follow command")
 		player_target.global_position = creature.global_position + Vector3(5.0, 0.0, 0.0)
+		var stay_origin := Vector2(creature.position.x, creature.position.z)
 		creature.call("_update_behavior", 0.016)
-		_check(int(creature.get("_state")) == 6, "A Stay companion remains in place while the player moves nearby")
+		_check(int(creature.get("_state")) == 6, "A Stay companion remains in the STAY behavior while the player moves nearby")
+		_check(Vector2(creature.position.x, creature.position.z).distance_to(stay_origin) <= 0.001, "Stay command prevents horizontal companion movement")
 		creature.call("interact", bond_probe)
 		_check(not bool(creature.call("is_companion_staying")), "Second companion interaction switches Stay back to Follow")
 		_check(creature.call("get_interaction_label") == "Ask Mossback to stay", "Following companion prompt updates after the command toggle")
+		var follow_origin := Vector2(creature.position.x, creature.position.z)
 		creature.call("_update_behavior", 0.016)
 		_check(int(creature.get("_state")) == 5, "Follow command restores the FOLLOW behavior")
+		_check(Vector2(creature.position.x, creature.position.z).distance_to(follow_origin) > 0.0, "Follow command moves the companion toward the player")
 
 		var ridge_bond_probe = PlayerControllerScript.new()
 		ridge_bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
