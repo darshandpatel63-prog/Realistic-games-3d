@@ -56,10 +56,16 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
 ## Phase 05 — Creatures and ecology
-- Code-generated creature body plans and procedural mesh assembly.
-- Lightweight skeletal/procedural animation.
-- Creature behavior, sensing, fleeing, hunting, social behavior, and habitats.
-- Discovery, capture/taming, bonding, training, and creature records.
+- [x] First code-generated herbivore species: Mossback, assembled from procedural primitive meshes with a readable quadruped body plan.
+- [x] Lightweight procedural body, head, tail, and four-leg animation; no imported rig or model.
+- [x] Deterministic, chunk-owned Mossback habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
+- [x] Idle/graze/roam behavior with bounded habitat roaming and a close-player sensing radius that triggers a flee response.
+- [x] Observe interaction and session-only Field Notes species discovery record.
+- [ ] Add multiple species with distinct body plans, habitats, and behavior profiles.
+- [ ] Add food seeking, grazing resources, predator/prey relationships, and hunting.
+- [ ] Add social groups, herd response, and species-specific sensing.
+- [ ] Add capture/taming, bonding, training, and persistent creature records.
+- [ ] Validate creature behavior and chunk lifecycle in Godot 4.8; profile agent count and Android frame time.
 
 ## Phase 06 — Survival and crafting
 - Health, stamina, food, hydration, temperature, and equipment.
