@@ -1,6 +1,7 @@
 extends Node3D
 
 const ResourceNodeScript = preload("res://scripts/resource_node.gd")
+const WildlifeBirdScript = preload("res://scripts/wildlife_bird.gd")
 
 @export var chunk_size: float = 64.0
 @export_range(1, 4, 1) var active_radius: int = 2
@@ -138,6 +139,7 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 	body.add_child(collision)
 	chunk.add_child(body)
 	_create_chunk_nature(chunk, coordinate)
+	_create_chunk_wildlife(chunk, coordinate)
 	_create_chunk_resources(chunk, coordinate)
 	add_child(chunk)
 	_chunks[coordinate] = chunk
@@ -252,6 +254,33 @@ func _add_rock_instances(chunk: Node3D, mesh: Mesh, spawns: Array) -> void:
 	instance.multimesh = multi_mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(instance)
+
+
+func _create_chunk_wildlife(chunk: Node3D, coordinate: Vector2i) -> void:
+	if not is_instance_valid(_world_source):
+		return
+	if not _world_source.has_method("get_chunk_wildlife_spawns"):
+		return
+
+	var spawns: Array = _world_source.call("get_chunk_wildlife_spawns", coordinate, chunk_size)
+	var audio_controller: Node = _world_source.call("get_wildlife_audio")
+	for spawn in spawns:
+		if not spawn is Dictionary:
+			continue
+		var bird_id := str(spawn.get("id", ""))
+		if bird_id.is_empty():
+			continue
+
+		var bird = WildlifeBirdScript.new()
+		bird.name = "WildlifeBird_%s" % bird_id.replace(":", "_")
+		bird.call(
+			"configure",
+			bird_id,
+			spawn.get("position", Vector3.ZERO),
+			int(spawn.get("seed", 1)),
+			audio_controller
+		)
+		chunk.add_child(bird)
 
 
 func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
