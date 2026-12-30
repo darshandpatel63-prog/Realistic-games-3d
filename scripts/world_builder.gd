@@ -110,9 +110,19 @@ const CROP_DEFINITIONS := {
 
 const RAINWATER_SECONDS_PER_UNIT := 34.0
 const AUTO_IRRIGATION_INTERVAL := 22.0
-const BASE_POWER_BATTERY_CAPACITY := 180.0
 const BASE_POWER_STARTING_CHARGE := 18.0
-const SOLAR_GENERATION_RATE := 0.64
+const SOLAR_GENERATION_RATE_BY_TIER := {1: 0.64, 2: 0.92, 3: 1.28}
+const POWER_BATTERY_CAPACITY_BY_TIER := {1: 180, 2: 300, 3: 480}
+const SOLAR_GENERATOR_MAX_TIER := 3
+const POWER_BATTERY_MAX_TIER := 3
+const SOLAR_GENERATOR_UPGRADE_COSTS := {
+	2: {"iron_ore": 8, "quartz": 5, "precision_component": 1},
+	3: {"iron_ore": 12, "quartz": 8, "precision_component": 3, "lumen_crystal": 1}
+}
+const POWER_BATTERY_UPGRADE_COSTS := {
+	2: {"iron_ore": 6, "quartz": 8, "precision_component": 1},
+	3: {"iron_ore": 10, "quartz": 10, "precision_component": 2, "lumen_crystal": 2}
+}
 const MILLING_POWER_COST := 6.0
 const FABRICATOR_POWER_COST := 10.0
 const POWER_PRIORITY_RESERVE := 24.0
@@ -175,6 +185,8 @@ var _survival_shelter_center := Vector3.ZERO
 var _has_survival_shelter := false
 var _placed_building_records: Array[Dictionary] = []
 var _base_storage_inventory: Dictionary = {}
+var _solar_generator_tier := 1
+var _power_battery_tier := 1
 var _power_battery_energy := BASE_POWER_STARTING_CHARGE
 var _power_network_enabled := true
 var _power_priority_mode := "balanced"
@@ -1112,6 +1124,8 @@ func get_persistent_state() -> Dictionary:
 		"rainwater_collection_progress": _rainwater_collection_progress,
 		"base_storage_inventory": _base_storage_inventory.duplicate(true),
 		"base_power_battery_energy": _power_battery_energy,
+		"solar_generator_tier": _solar_generator_tier,
+		"power_battery_tier": _power_battery_tier,
 		"base_power_network_enabled": _power_network_enabled,
 		"base_power_priority_mode": _power_priority_mode,
 		"production_stations": get_production_persistent_state(),
@@ -1145,7 +1159,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 				_base_storage_inventory[resource_kind] = accepted_amount
 				remaining_storage -= accepted_amount * item_weight
 	_rainwater_capacity_tier = clampi(int(state.get("rainwater_capacity_tier", 1)), 1, 2)
-	_power_battery_energy = clampf(float(state.get("base_power_battery_energy", BASE_POWER_STARTING_CHARGE)), 0.0, BASE_POWER_BATTERY_CAPACITY)
+	_solar_generator_tier = clampi(int(state.get("solar_generator_tier", 1)), 1, SOLAR_GENERATOR_MAX_TIER)
+	_power_battery_tier = clampi(int(state.get("power_battery_tier", 1)), 1, POWER_BATTERY_MAX_TIER)
+	_power_battery_energy = clampf(float(state.get("base_power_battery_energy", BASE_POWER_STARTING_CHARGE)), 0.0, float(get_power_battery_capacity()))
 	_power_network_enabled = bool(state.get("base_power_network_enabled", true))
 	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
 	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
@@ -1348,8 +1364,16 @@ func get_base_storage_status() -> String:
 	return "BASE STORAGE  %d/%d UNITS" % [get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS]
 
 
+func get_solar_generator_tier() -> int:
+	return _solar_generator_tier
+
+
+func get_power_battery_tier() -> int:
+	return _power_battery_tier
+
+
 func get_power_battery_capacity() -> int:
-	return int(BASE_POWER_BATTERY_CAPACITY)
+	return int(POWER_BATTERY_CAPACITY_BY_TIER.get(_power_battery_tier, POWER_BATTERY_CAPACITY_BY_TIER[1]))
 
 
 func get_power_battery_energy() -> float:
@@ -1360,6 +1384,10 @@ func is_power_network_enabled() -> bool:
 	return _power_network_enabled
 
 
+func get_solar_generation_rate() -> float:
+	return float(SOLAR_GENERATION_RATE_BY_TIER.get(_solar_generator_tier, SOLAR_GENERATION_RATE_BY_TIER[1]))
+
+
 func get_solar_generation_factor() -> float:
 	if not is_instance_valid(_environment_source) or not _environment_source.has_method("get_solar_generation_factor"):
 		return 0.0
@@ -1368,20 +1396,133 @@ func get_solar_generation_factor() -> float:
 
 func get_power_system_status() -> String:
 	var grid_state := "ON" if _power_network_enabled else "OFF"
-	return "GRID %s  |  BATTERY %d/%d  |  SOLAR %d%%  |  PRIORITY %s" % [grid_state, roundi(_power_battery_energy), get_power_battery_capacity(), roundi(get_solar_generation_factor() * 100.0), get_power_priority_label()]
+	return "GRID %s  |  BATTERY T%d %d/%d  |  SOLAR T%d %.2f/s  |  SUN %d%%  |  PRIORITY %s" % [
+		grid_state, _power_battery_tier, roundi(_power_battery_energy), get_power_battery_capacity(),
+		_solar_generator_tier, get_solar_generation_rate(), roundi(get_solar_generation_factor() * 100.0),
+		get_power_priority_label()
+	]
 
 
 func _update_base_power(delta: float) -> void:
 	var safe_delta := maxf(delta, 0.0)
 	if safe_delta > 0.0:
 		var solar_factor := get_solar_generation_factor()
-		if solar_factor > 0.0 and _power_battery_energy < BASE_POWER_BATTERY_CAPACITY:
-			_power_battery_energy = minf(BASE_POWER_BATTERY_CAPACITY, _power_battery_energy + SOLAR_GENERATION_RATE * solar_factor * safe_delta)
+		if solar_factor > 0.0 and _power_battery_energy < float(get_power_battery_capacity()):
+			_power_battery_energy = minf(
+				float(get_power_battery_capacity()),
+				_power_battery_energy + get_solar_generation_rate() * solar_factor * safe_delta
+			)
 		_update_production_queues(safe_delta)
 		_power_status_elapsed += safe_delta
 		if _power_status_elapsed >= 1.0:
 			_power_status_elapsed = fposmod(_power_status_elapsed, 1.0)
 			power_status_changed.emit(get_power_system_status())
+
+
+
+func _format_power_upgrade_cost(costs: Dictionary) -> String:
+	var parts: Array[String] = []
+	for resource_kind in costs:
+		parts.append("%d %s" % [int(costs[resource_kind]), str(resource_kind).replace("_", " ").to_upper()])
+	return " + ".join(parts)
+
+
+func get_solar_upgrade_label() -> String:
+	if _solar_generator_tier >= SOLAR_GENERATOR_MAX_TIER:
+		return "SOLAR GENERATOR T%d  /  MAX LEVEL  /  %s" % [_solar_generator_tier, get_power_system_status()]
+	var next_tier := _solar_generator_tier + 1
+	var costs: Dictionary = SOLAR_GENERATOR_UPGRADE_COSTS[next_tier]
+	return "UPGRADE SOLAR T%d  /  COST %s  /  OUTPUT %.2f/s" % [
+		next_tier, _format_power_upgrade_cost(costs), float(SOLAR_GENERATION_RATE_BY_TIER[next_tier])
+	]
+
+
+func get_power_battery_upgrade_label() -> String:
+	if _power_battery_tier >= POWER_BATTERY_MAX_TIER:
+		return "BATTERY T%d  /  MAX LEVEL  /  CAPACITY %d" % [_power_battery_tier, get_power_battery_capacity()]
+	var next_tier := _power_battery_tier + 1
+	var costs: Dictionary = POWER_BATTERY_UPGRADE_COSTS[next_tier]
+	return "UPGRADE BATTERY T%d  /  COST %s  /  CAPACITY %d" % [
+		next_tier, _format_power_upgrade_cost(costs), int(POWER_BATTERY_CAPACITY_BY_TIER[next_tier])
+	]
+
+
+func _consume_power_upgrade_cost(actor: Node, costs: Dictionary, system_label: String) -> bool:
+	if not is_instance_valid(actor) or not actor.has_method("get_carried_resource_count") or not actor.has_method("remove_carried_resource"):
+		_notify_power_actor(actor, system_label + "  /  VALID RESOURCE PACK REQUIRED")
+		return false
+	for resource_kind in costs:
+		var resource_id := str(resource_kind)
+		if not BASE_STORAGE_RESOURCE_WEIGHTS.has(resource_id):
+			_notify_power_actor(actor, "UNKNOWN UPGRADE MATERIAL  /  " + resource_id.to_upper())
+			return false
+		var required := int(costs[resource_kind])
+		var carried := int(actor.call("get_carried_resource_count", resource_id))
+		var stored := get_base_storage_count(resource_id)
+		if carried + stored < required:
+			_notify_power_actor(actor, "%s NEEDS %d %s  /  PACK %d + BASE %d" % [
+				system_label, required, resource_id.replace("_", " ").to_upper(), carried, stored
+			])
+			return false
+
+	# Validate every resource before consuming the first one.
+	for resource_kind in costs:
+		var resource_id := str(resource_kind)
+		var remaining := int(costs[resource_kind])
+		var carried := int(actor.call("get_carried_resource_count", resource_id))
+		var from_pack := mini(carried, remaining)
+		if from_pack > 0:
+			if not bool(actor.call("remove_carried_resource", resource_id, from_pack)):
+				_notify_power_actor(actor, "PACK CHANGED  /  UPGRADE CANCELLED")
+				return false
+			remaining -= from_pack
+		if remaining > 0:
+			var stored := get_base_storage_count(resource_id)
+			if stored < remaining:
+				_notify_power_actor(actor, "BASE STORAGE CHANGED  /  UPGRADE CANCELLED")
+				return false
+			var remaining_stored := stored - remaining
+			if remaining_stored > 0:
+				_base_storage_inventory[resource_id] = remaining_stored
+			else:
+				_base_storage_inventory.erase(resource_id)
+	return true
+
+
+func upgrade_solar_generator(actor: Node) -> bool:
+	if _solar_generator_tier >= SOLAR_GENERATOR_MAX_TIER:
+		_notify_power_actor(actor, "SOLAR GENERATOR ALREADY AT MAX TIER")
+		return false
+	var next_tier := _solar_generator_tier + 1
+	var costs: Dictionary = SOLAR_GENERATOR_UPGRADE_COSTS[next_tier]
+	if not _consume_power_upgrade_cost(actor, costs, "SOLAR GENERATOR UPGRADE"):
+		_notify_power_actor(actor, get_solar_upgrade_label())
+		return false
+	_solar_generator_tier = next_tier
+	_notify_power_actor(actor, "SOLAR ARRAY UPGRADED TO T%d  /  OUTPUT %.2f POWER/SEC" % [
+		_solar_generator_tier, get_solar_generation_rate()
+	])
+	power_status_changed.emit(get_power_system_status())
+	return true
+
+
+func upgrade_power_battery(actor: Node) -> bool:
+	if _power_battery_tier >= POWER_BATTERY_MAX_TIER:
+		_notify_power_actor(actor, "POWER BATTERY ALREADY AT MAX TIER")
+		return false
+	var next_tier := _power_battery_tier + 1
+	var costs: Dictionary = POWER_BATTERY_UPGRADE_COSTS[next_tier]
+	if not _consume_power_upgrade_cost(actor, costs, "POWER BATTERY UPGRADE"):
+		_notify_power_actor(actor, get_power_battery_upgrade_label())
+		return false
+	_power_battery_tier = next_tier
+	# Preserve existing charge; a capacity upgrade does not add free energy.
+	_power_battery_energy = clampf(_power_battery_energy, 0.0, float(get_power_battery_capacity()))
+	_notify_power_actor(actor, "BATTERY UPGRADED TO T%d  /  CAPACITY %d  /  STORED %d" % [
+		_power_battery_tier, get_power_battery_capacity(), roundi(_power_battery_energy)
+	])
+	power_status_changed.emit(get_power_system_status())
+	return true
 
 
 func consume_base_power(amount: float, actor: Node = null, consumer_id: String = "") -> bool:

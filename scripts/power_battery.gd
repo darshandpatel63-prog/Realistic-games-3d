@@ -16,14 +16,14 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
+	if is_instance_valid(_world_source) and _world_source.has_method("get_power_battery_upgrade_label"):
+		return str(_world_source.call("get_power_battery_upgrade_label"))
 	return "Inspect Base Power Battery"
 
 
 func interact(actor: Node) -> void:
-	if not is_instance_valid(actor) or not actor.has_method("notify_power_message"):
-		return
-	if is_instance_valid(_world_source) and _world_source.has_method("get_power_system_status"):
-		actor.call("notify_power_message", "BATTERY STORAGE  /  " + str(_world_source.call("get_power_system_status")))
+	if is_instance_valid(_world_source) and _world_source.has_method("upgrade_power_battery"):
+		_world_source.call("upgrade_power_battery", actor)
 
 
 func _build_visual() -> void:
