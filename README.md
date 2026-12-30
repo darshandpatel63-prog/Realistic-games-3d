@@ -54,6 +54,16 @@ This is a foundation, not a claim that the full multi-planet game is already com
 
 On Android, use the on-screen virtual joystick, Jump, Run, Use, View, LOOK-, and LOOK+ controls. Drag on the right side of the screen to look around.
 
+## Headless creature smoke test
+
+With the standard Godot 4.8 executable available, run:
+
+```sh
+godot --headless --path . --script res://tests/creature_ecology_smoke.gd
+```
+
+The script checks deterministic creature habitat generation, protected spawn areas, Mossback registration, the observation interaction range, one-time Field Notes discovery, and the player-proximity flee response. A successful run exits with code 0; failures exit non-zero. This command has been added to the project but has not yet been executed in this environment.
+
 ## Verification status
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
