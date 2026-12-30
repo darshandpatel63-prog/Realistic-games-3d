@@ -212,7 +212,7 @@ render_mode cull_back;
 
 void vertex() {
 	float height_weight = clamp(UV.y, 0.0, 1.0);
-	float phase = TIME * 1.25 + VERTEX.y * 0.8;
+	float phase = TIME * 1.25 + float(INSTANCE_ID) * 0.71 + VERTEX.y * 0.8;
 	VERTEX.x += sin(phase) * 0.10 * height_weight;
 	VERTEX.z += cos(phase * 0.72) * 0.035 * height_weight;
 }
