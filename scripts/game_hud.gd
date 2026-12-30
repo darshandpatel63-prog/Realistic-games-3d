@@ -6,6 +6,7 @@ signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
 signal sprint_changed(value: bool)
+signal view_toggle_requested
 
 var _objective_label: Label
 var _prompt_label: Label
@@ -22,6 +23,7 @@ func _ready() -> void:
 	mobile_controls.jump_requested.connect(func(): jump_requested.emit())
 	mobile_controls.interact_requested.connect(func(): interact_requested.emit())
 	mobile_controls.sprint_changed.connect(func(value: bool): sprint_changed.emit(value))
+	mobile_controls.view_toggle_requested.connect(func(): view_toggle_requested.emit())
 
 func _build_hud() -> void:
 	var root := Control.new()
