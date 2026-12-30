@@ -2,6 +2,7 @@ extends Node3D
 
 const ResourceNodeScript = preload("res://scripts/resource_node.gd")
 const WildlifeBirdScript = preload("res://scripts/wildlife_bird.gd")
+const CreatureAgentScript = preload("res://scripts/creature_agent.gd")
 
 @export var chunk_size: float = 64.0
 @export_range(1, 4, 1) var active_radius: int = 2
@@ -24,6 +25,13 @@ func setup(world_source: Node3D) -> void:
 
 func set_target(target: Node3D) -> void:
 	_target = target
+	for chunk_value in _chunks.values():
+		var chunk := chunk_value as Node3D
+		if not is_instance_valid(chunk):
+			continue
+		for child in chunk.get_children():
+			if child.has_method("set_player_target"):
+				child.call("set_player_target", _target)
 	_refresh_streaming(true)
 
 func _process(delta: float) -> void:
@@ -141,6 +149,7 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 	_create_chunk_nature(chunk, coordinate)
 	_create_chunk_wildlife(chunk, coordinate)
 	_create_chunk_resources(chunk, coordinate)
+	_create_chunk_creatures(chunk, coordinate)
 	add_child(chunk)
 	_chunks[coordinate] = chunk
 
@@ -282,6 +291,32 @@ func _create_chunk_wildlife(chunk: Node3D, coordinate: Vector2i) -> void:
 		)
 		chunk.add_child(bird)
 
+
+
+func _create_chunk_creatures(chunk: Node3D, coordinate: Vector2i) -> void:
+	if not is_instance_valid(_world_source):
+		return
+	if not _world_source.has_method("get_chunk_creature_spawns"):
+		return
+
+	var spawns: Array = _world_source.call("get_chunk_creature_spawns", coordinate, chunk_size)
+	for spawn in spawns:
+		if not spawn is Dictionary:
+			continue
+		var creature_id := str(spawn.get("id", ""))
+		if creature_id.is_empty():
+			continue
+		var creature = CreatureAgentScript.new()
+		creature.name = "Creature_%s" % creature_id.replace(":", "_")
+		creature.call(
+			"configure",
+			creature_id,
+			spawn.get("local_position", Vector3.ZERO),
+			int(spawn.get("seed", 1)),
+			_world_source,
+			_target
+		)
+		chunk.add_child(creature)
 
 func _create_chunk_resources(chunk: Node3D, coordinate: Vector2i) -> void:
 	if not is_instance_valid(_world_source):
