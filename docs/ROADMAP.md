@@ -117,7 +117,8 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add deterministic shore fishing spots in suitable low coastal terrain, renewable raw-fish catches, and per-spot cooldown persistence.
 - [x] Add a generated starter campfire that converts one raw fish into one cooked fish; cooked fish restores 52 hunger and is consumed before rations/berries.
 - [x] Add starter farming, orchard, compost, and soil-fertility progression.
-- [ ] Add broader cooking recipes, craftable resource/tool recipes, and portable storage.
+- [x] Add broader plant-based cooking recipes with Wheat Flour, vegetable meals, and fruit recipes; keep fish an explicit optional recipe.
+- [ ] Add craftable resource/tool recipes and portable storage.
 - [ ] Balance survival drain and recovery rates on an actual Android device.
 
 ## Phase 07 — Building and civilization
@@ -221,3 +222,14 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Keep plant-based crops ahead of meat foods in the shared FOOD action; keep hunting and meat optional.
 - [x] Restore legacy generic seed inventories and older generic crop records safely.
 - [ ] Validate season transitions, crop visuals, climate gates, and saves in Godot 4.8 on Android.
+
+
+## Phase — Plant-based cooking and food recipes
+- [x] Add a code-generated Stone Mill that turns two harvested Wheat into one Wheat Flour.
+- [x] Add a Cookbook Board to select the active campfire recipe.
+- [x] Add Wheat Flatbread, Garden Stew, Orchard Fruit Bowl, and Roasted Vegetables recipes using plant ingredients and clean water only.
+- [x] Give prepared meals distinct inventory resources, serving counts, and hunger nutrition values.
+- [x] Prioritise cooked plant meals before raw plant foods in the shared FOOD action.
+- [x] Persist recipe selection, flour, ingredients, and prepared meals in the player save.
+- [x] Keep cooked fish as an explicit optional cookbook recipe; do not auto-select it or require fishing/hunting/meat.
+- [ ] Validate milling, recipe interactions, meal visuals/feedback, save/load, and nutrition balance in Godot 4.8 on Android.

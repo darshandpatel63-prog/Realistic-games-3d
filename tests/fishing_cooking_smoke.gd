@@ -51,6 +51,7 @@ func _run() -> void:
 			"cooked_fish": 0,
 			"clean_water": 0
 		},
+		"selected_plant_recipe": "optional_fish",
 		"survival_vitals": {"hunger": 40.0, "hydration": 70.0}
 	})
 

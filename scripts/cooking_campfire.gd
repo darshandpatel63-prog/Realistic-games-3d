@@ -15,12 +15,12 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_label() -> String:
-	return "Cook 1 Raw Fish into 1 Cooked Fish"
+	return "Cook the selected cookbook recipe  /  Fish is an optional recipe"
 
 
 func interact(actor: Node) -> void:
-	if is_instance_valid(actor) and actor.has_method("cook_fish"):
-		actor.call("cook_fish")
+	if is_instance_valid(actor) and actor.has_method("cook_at_campfire"):
+		actor.call("cook_at_campfire")
 
 
 func _build_visual() -> void:

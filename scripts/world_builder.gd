@@ -8,6 +8,8 @@ const FarmPlotScript = preload("res://scripts/farm_plot.gd")
 const CompostBinScript = preload("res://scripts/compost_bin.gd")
 const RainwaterCisternScript = preload("res://scripts/rainwater_cistern.gd")
 const CropSeedRackScript = preload("res://scripts/crop_seed_rack.gd")
+const GrainMillScript = preload("res://scripts/grain_mill.gd")
+const KitchenRecipeBoardScript = preload("res://scripts/kitchen_recipe_board.gd")
 
 const SEASON_NAMES := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
 const SEASON_LENGTH_SECONDS := 1800.0
@@ -1555,6 +1557,22 @@ func _create_cooking_campfire() -> void:
 	campfire.name = "FrontierCookingCampfire"
 	campfire.position = Vector3(-2.4, get_height(-2.4, -6.2), -6.2)
 	add_child(campfire)
+	_create_kitchen_recipe_board()
+	_create_grain_mill()
+
+
+func _create_kitchen_recipe_board() -> void:
+	var recipe_board := KitchenRecipeBoardScript.new()
+	recipe_board.name = "FrontierKitchenRecipeBoard"
+	recipe_board.position = Vector3(-6.8, get_height(-6.8, -5.9), -5.9)
+	add_child(recipe_board)
+
+
+func _create_grain_mill() -> void:
+	var grain_mill := GrainMillScript.new()
+	grain_mill.name = "FrontierGrainMill"
+	grain_mill.position = Vector3(0.0, get_height(0.0, -12.5), -12.5)
+	add_child(grain_mill)
 
 
 func _create_starter_farm() -> void:

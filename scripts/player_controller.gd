@@ -41,6 +41,7 @@ var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
 var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "wheat_seed": 1, "carrot_seed": 1, "tomato_seed": 1}
 var _selected_crop_seed := "wheat"
+var _selected_plant_recipe := "flatbread"
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
@@ -93,6 +94,7 @@ func get_persistent_state() -> Dictionary:
 		"pickaxe_tier": _pickaxe_tier,
 		"resource_inventory": _resource_inventory.duplicate(true),
 		"selected_crop_seed": _selected_crop_seed,
+		"selected_plant_recipe": _selected_plant_recipe,
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
 	}
@@ -127,7 +129,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost"]:
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables"]:
 			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
@@ -146,6 +148,9 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_selected_crop_seed = str(state.get("selected_crop_seed", "wheat"))
 	if _selected_crop_seed not in ["wheat", "carrot", "tomato"]:
 		_selected_crop_seed = "wheat"
+	_selected_plant_recipe = str(state.get("selected_plant_recipe", "flatbread"))
+	if _selected_plant_recipe not in ["flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "optional_fish"]:
+		_selected_plant_recipe = "flatbread"
 
 	var survival_value = state.get("survival_vitals", {})
 	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
@@ -474,7 +479,15 @@ func _get_capsule_release_position() -> Vector3:
 func eat_ration() -> void:
 	if not is_instance_valid(_survival_vitals):
 		return
-	# Plant-based foods are checked first, so hunting/fishing is never required.
+	# Cooked plant meals come first; hunting/fishing is never required.
+	if _eat_crop_food("garden_stew", "GARDEN STEW", 72.0):
+		return
+	if _eat_crop_food("roasted_vegetables", "ROASTED VEGETABLES", 64.0):
+		return
+	if _eat_crop_food("flatbread", "FLATBREAD", 48.0):
+		return
+	if _eat_crop_food("fruit_bowl", "FRUIT BOWL", 44.0):
+		return
 	if get_resource_count("farm_food") > 0:
 		if not _survival_vitals.consume_farm_food():
 			if is_instance_valid(_hud):
@@ -598,6 +611,115 @@ func _eat_crop_food(resource_kind: String, display_name: String, nutrition: floa
 		_hud.call("show_message", "%s EATEN  /  HUNGER +%d" % [display_name, roundi(nutrition)])
 	_update_survival_hud(true)
 	return true
+
+
+func get_selected_plant_recipe() -> String:
+	return _selected_plant_recipe
+
+
+func get_selected_plant_recipe_label() -> String:
+	var recipe := _get_plant_recipe_data(_selected_plant_recipe)
+	return str(recipe.get("label", "Plant-based recipe"))
+
+
+func cycle_plant_recipe() -> void:
+	var recipe_ids := ["flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables", "optional_fish"]
+	var current_index := maxi(recipe_ids.find(_selected_plant_recipe), 0)
+	_selected_plant_recipe = str(recipe_ids[(current_index + 1) % recipe_ids.size()])
+	var recipe := _get_plant_recipe_data(_selected_plant_recipe)
+	var recipe_kind := "OPTIONAL FISH" if _selected_plant_recipe == "optional_fish" else "PLANT-BASED"
+	notify_farm_message("SELECTED RECIPE: %s  /  %s" % [str(recipe.get("label", _selected_plant_recipe)).to_upper(), recipe_kind])
+
+
+func _get_plant_recipe_data(recipe_id: String) -> Dictionary:
+	match recipe_id:
+		"flatbread":
+			return {
+				"label": "Wheat Flatbread",
+				"ingredients": {"wheat_flour": 1, "clean_water": 1},
+				"output": "flatbread",
+				"output_label": "Wheat Flatbread",
+				"quantity": 2,
+				"nutrition": 48.0
+			}
+		"garden_stew":
+			return {
+				"label": "Garden Stew",
+				"ingredients": {"farm_food": 1, "carrot_food": 1, "tomato_food": 1},
+				"output": "garden_stew",
+				"output_label": "Garden Stew",
+				"quantity": 1,
+				"nutrition": 72.0
+			}
+		"fruit_bowl":
+			return {
+				"label": "Orchard Fruit Bowl",
+				"ingredients": {"orchard_fruit": 2, "wild_food": 1},
+				"output": "fruit_bowl",
+				"output_label": "Fruit Bowl",
+				"quantity": 2,
+				"nutrition": 44.0
+			}
+		"optional_fish":
+			return {
+				"label": "Optional Cooked Fish",
+				"ingredients": {"raw_fish": 1},
+				"output": "cooked_fish",
+				"output_label": "Cooked Fish",
+				"quantity": 1,
+				"nutrition": 52.0
+			}
+		"roasted_vegetables":
+			return {
+				"label": "Roasted Vegetables",
+				"ingredients": {"farm_food": 2, "tomato_food": 1},
+				"output": "roasted_vegetables",
+				"output_label": "Roasted Vegetables",
+				"quantity": 1,
+				"nutrition": 64.0
+			}
+	return {}
+
+
+func mill_wheat_flour() -> bool:
+	if get_resource_count("wheat_food") < 2:
+		notify_farm_message("STONE MILL NEEDS 2 WHEAT")
+		return false
+	if not consume_resource("wheat_food", 2):
+		return false
+	notify_resource_collected("wheat_flour", "Wheat Flour", 1)
+	notify_farm_message("WHEAT GROUND INTO FLOUR  /  READY FOR FLATBREAD")
+	return true
+
+
+func cook_selected_plant_recipe() -> bool:
+	var recipe := _get_plant_recipe_data(_selected_plant_recipe)
+	if recipe.is_empty():
+		return false
+	var ingredients: Dictionary = recipe.get("ingredients", {})
+	var missing: Array[String] = []
+	for ingredient_id in ingredients.keys():
+		var needed := int(ingredients[ingredient_id])
+		var available := get_resource_count(str(ingredient_id))
+		if available < needed:
+			missing.append("%s %d/%d" % [str(ingredient_id).replace("_", " ").to_upper(), available, needed])
+	if not missing.is_empty():
+		notify_farm_message("NEEDS " + "  /  ".join(missing))
+		return false
+	for ingredient_id in ingredients.keys():
+		if not consume_resource(str(ingredient_id), int(ingredients[ingredient_id])):
+			return false
+	var output_id := str(recipe.get("output", ""))
+	var output_label := str(recipe.get("output_label", output_id))
+	var output_quantity := maxi(int(recipe.get("quantity", 1)), 1)
+	notify_resource_collected(output_id, output_label, output_quantity)
+	var recipe_kind := "OPTIONAL FISH" if _selected_plant_recipe == "optional_fish" else "PLANT-BASED MEAL"
+	notify_farm_message("%s PREPARED  /  %s" % [recipe_kind, str(recipe.get("label", output_label)).to_upper()])
+	return true
+
+
+func cook_at_campfire() -> bool:
+	return cook_selected_plant_recipe()
 
 
 func make_compost() -> bool:
@@ -735,9 +857,14 @@ func _format_resource_inventory() -> String:
 		"tomato_food": "TOMATOES",
 		"orchard_fruit": "FRUIT",
 		"plant_scraps": "PLANT SCRAPS",
-		"compost": "COMPOST"
+		"compost": "COMPOST",
+		"wheat_flour": "WHEAT FLOUR",
+		"flatbread": "FLATBREAD",
+		"garden_stew": "GARDEN STEW",
+		"fruit_bowl": "FRUIT BOWL",
+		"roasted_vegetables": "ROASTED VEG"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost", "wheat_flour", "flatbread", "garden_stew", "fruit_bowl", "roasted_vegetables"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])
