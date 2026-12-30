@@ -226,6 +226,10 @@ func capture_for_transport(actor: Node) -> bool:
 		if actor.has_method("notify_capture_blocked"):
 			actor.call("notify_capture_blocked", "Bonded or unavailable creatures cannot be captured.")
 		return false
+	if not actor is Node3D or (actor as Node3D).global_position.distance_to(global_position) > 4.8:
+		if actor.has_method("notify_capture_blocked"):
+			actor.call("notify_capture_blocked", "Move within 4.8 metres before securing the creature.")
+		return false
 	if _bond_progress <= 0 or _calm_timer <= 0.0:
 		if actor.has_method("notify_capture_blocked"):
 			actor.call("notify_capture_blocked", "Offer a Lumen Crystal first and capture the creature while it is calm.")

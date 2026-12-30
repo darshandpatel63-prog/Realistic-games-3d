@@ -54,7 +54,7 @@ func _create_action_buttons() -> void:
 	var use_button := _make_button("USE", 116.0, 34.0)
 	use_button.pressed.connect(func(): interact_requested.emit())
 
-	_capsule_button = _make_button("CAPSULE", 292.0, 34.0)
+	_capsule_button = _make_button("CAPSULE", 28.0, 182.0)
 	_capsule_button.pressed.connect(func(): capsule_action_requested.emit())
 
 	var sprint_button := _make_button("RUN", 28.0, 108.0)
