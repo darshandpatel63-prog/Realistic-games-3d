@@ -30,6 +30,7 @@ func _ready() -> void:
 	hud.interact_requested.connect(player.try_interact)
 	hud.sprint_changed.connect(player.set_mobile_sprinting)
 	hud.view_toggle_requested.connect(player.toggle_camera_mode)
+	hud.sensitivity_step_requested.connect(player.adjust_look_sensitivity)
 
 	anchor.activated.connect(_on_rift_activated.bind(hud))
 	hud.set_objective("OBJECTIVE 01  /  Find and activate the Rift Anchor")
