@@ -4,6 +4,7 @@ signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
 signal sprint_changed(value: bool)
+signal view_toggle_requested
 
 const JOYSTICK_RADIUS := 68.0
 const PAD_SIZE := Vector2(190.0, 190.0)
@@ -53,6 +54,9 @@ func _create_action_buttons() -> void:
 	var sprint_button := _make_button("RUN", 28.0, 108.0)
 	sprint_button.button_down.connect(func(): sprint_changed.emit(true))
 	sprint_button.button_up.connect(func(): sprint_changed.emit(false))
+
+	var view_button := _make_button("VIEW", 116.0, 108.0)
+	view_button.pressed.connect(func(): view_toggle_requested.emit())
 
 func _make_button(caption: String, right_margin: float, bottom_margin: float) -> Button:
 	var button := Button.new()
