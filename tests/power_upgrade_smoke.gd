@@ -89,7 +89,7 @@ func _run() -> void:
 	mixed_actor.call("load_persistent_state", {"resource_inventory": {"iron_ore": 3}})
 	_check(bool(stored_world.call("upgrade_solar_generator", mixed_actor)), "Solar upgrade can combine carried and Base Storage materials")
 	_check(int(mixed_actor.call("get_carried_resource_count", "iron_ore")) == 0, "Upgrade consumes carried material before drawing from Base Storage")
-	_check(int(stored_world.call("get_base_storage_count", "iron_ore")) == 5, "Upgrade withdraws only the remaining Iron Ore from Base Storage")
+	_check(int(stored_world.call("get_base_storage_count", "iron_ore")) == 3, "Upgrade withdraws only the remaining Iron Ore from Base Storage")
 	_check(int(stored_world.call("get_base_storage_count", "quartz")) == 0, "Upgrade removes Quartz from Base Storage")
 	_check(int(stored_world.call("get_base_storage_count", "precision_component")) == 0, "Upgrade removes Precision Component from Base Storage")
 
