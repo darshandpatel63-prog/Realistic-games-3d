@@ -65,7 +65,7 @@ See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide 
 
 ## Creature ecology validation
 
-The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic Mossback/Ridgehorn habitat generation, protected clearings, group size and spacing, species-specific observation range, separate Field Notes records, and herd alarm propagation. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
+The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capable validation host. It checks deterministic herbivore and Shadeprowler generation, protected clearings, group size and spacing, species-specific observation range, Field Notes, grazing food compatibility/depletion, predator prey selection, damage, fleeing, and defeat handling. The source test is committed, but it has not been executed in this environment. The project owner does not need to install Godot or run a terminal command for source development to continue; runtime acceptance remains explicitly pending.
 
 ## Verification status
 
@@ -85,6 +85,6 @@ The repository includes `tests/creature_ecology_smoke.gd` for a Godot 4.8-capabl
 
 ## Status
 
-**Prototype stage — Phase 05 foraging added in source; manual Android/Windows/Linux export workflow configured; engine/runtime and platform build acceptance pending.**
+**Prototype stage — Phase 05 foraging and local predator/prey slice added in source; manual Android/Windows/Linux export workflow configured; engine/runtime and platform build acceptance pending.**
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the full direction.
