@@ -56,16 +56,21 @@ The game is developed as one repository and one coherent project. Each milestone
 - [ ] Validate transitions, GPU particle cost, sky shader compatibility, and Android performance in Godot 4.8.
 
 ## Phase 05 — Creatures and ecology
-- [x] First code-generated herbivore species: Mossback, assembled from procedural primitive meshes with a readable quadruped body plan.
-- [x] Lightweight procedural body, head, tail, and four-leg animation; no imported rig or model.
-- [x] Deterministic, chunk-owned Mossback habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
-- [x] Idle/graze/roam behavior with bounded habitat roaming and a close-player sensing radius that triggers a flee response.
-- [x] Observe interaction and session-only Field Notes species discovery record.
+
+### Implemented in source; runtime acceptance pending
+- Mossback, the first code-generated herbivore, assembled from primitive meshes with a readable quadruped body plan.
+- Procedural head, tail, and four-leg animation; no imported rig, model, or animation.
+- Deterministic chunk-owned habitat spawns filtered by moisture, temperature, elevation, slope, and protected clearings.
+- Graze/roam behavior, bounded habitat movement, and close-player sensing that triggers a flee response.
+- Observe interaction and a session-only Field Notes species discovery record.
+
+### Remaining work
+- [ ] Validate this first creature slice in Godot 4.8, including player observation, fleeing, and chunk unload/reload.
 - [ ] Add multiple species with distinct body plans, habitats, and behavior profiles.
 - [ ] Add food seeking, grazing resources, predator/prey relationships, and hunting.
 - [ ] Add social groups, herd response, and species-specific sensing.
 - [ ] Add capture/taming, bonding, training, and persistent creature records.
-- [ ] Validate creature behavior and chunk lifecycle in Godot 4.8; profile agent count and Android frame time.
+- [ ] Profile creature count, processing cost, and Android frame time on a physical device.
 
 ## Phase 06 — Survival and crafting
 - Health, stamina, food, hydration, temperature, and equipment.
