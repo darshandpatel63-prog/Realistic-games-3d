@@ -132,7 +132,7 @@ func try_interact() -> void:
 	if is_instance_valid(_nearest_interactable):
 		if global_position.distance_to(_nearest_interactable.global_position) <= 4.6:
 			if _nearest_interactable.has_method("interact"):
-				_nearest_interactable.interact(self)
+				_nearest_interactable.call("interact", self)
 				_update_prompt()
 
 func _build_collision() -> void:
@@ -433,7 +433,7 @@ func _update_prompt() -> void:
 	var prompt := ""
 	if is_instance_valid(_nearest_interactable):
 		if _nearest_interactable.has_method("get_interaction_label"):
-			prompt = "[E]  " + str(_nearest_interactable.get_interaction_label())
+			prompt = "[E]  " + str(_nearest_interactable.call("get_interaction_label"))
 		else:
 			prompt = "[E]  Interact"
 	_hud.call("set_interaction_prompt", prompt)
