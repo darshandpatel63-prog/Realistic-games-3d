@@ -39,7 +39,8 @@ var _coyote_timer := 0.0
 var _animation_clock := 0.0
 var _interactable_scan_timer := 0.0
 var _nearest_interactable: Node3D
-var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "crop_seed": 3}
+var _resource_inventory: Dictionary = {"food_ration": 3, "clean_water": 3, "wheat_seed": 1, "carrot_seed": 1, "tomato_seed": 1}
+var _selected_crop_seed := "wheat"
 var _thermal_gear_level := 1
 var _thermal_cloak_visual: MeshInstance3D
 var _pickaxe_tier := 1
@@ -91,6 +92,7 @@ func get_persistent_state() -> Dictionary:
 		"thermal_gear_level": _thermal_gear_level,
 		"pickaxe_tier": _pickaxe_tier,
 		"resource_inventory": _resource_inventory.duplicate(true),
+		"selected_crop_seed": _selected_crop_seed,
 		"carried_creature": carried_record,
 		"survival_vitals": _survival_vitals.get_persistent_state() if is_instance_valid(_survival_vitals) else {}
 	}
@@ -125,15 +127,25 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_resource_inventory.clear()
 	var inventory_value = state.get("resource_inventory", {})
 	if inventory_value is Dictionary:
-		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit", "plant_scraps", "compost"]:
-			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water", "crop_seed"] and not inventory_value.has(resource_kind) else 0
+		for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost"]:
+			var fallback_amount := 3 if resource_kind in ["food_ration", "clean_water"] and not inventory_value.has(resource_kind) else 0
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
 				_resource_inventory[resource_kind] = amount
+		var has_typed_seed := inventory_value.has("wheat_seed") or inventory_value.has("carrot_seed") or inventory_value.has("tomato_seed")
+		if not state.has("selected_crop_seed") and not has_typed_seed and not inventory_value.has("crop_seed"):
+			_resource_inventory["wheat_seed"] = 1
+			_resource_inventory["carrot_seed"] = 1
+			_resource_inventory["tomato_seed"] = 1
 	else:
 		_resource_inventory["food_ration"] = 3
 		_resource_inventory["clean_water"] = 3
-		_resource_inventory["crop_seed"] = 3
+		_resource_inventory["wheat_seed"] = 1
+		_resource_inventory["carrot_seed"] = 1
+		_resource_inventory["tomato_seed"] = 1
+	_selected_crop_seed = str(state.get("selected_crop_seed", "wheat"))
+	if _selected_crop_seed not in ["wheat", "carrot", "tomato"]:
+		_selected_crop_seed = "wheat"
 
 	var survival_value = state.get("survival_vitals", {})
 	if survival_value is Dictionary and is_instance_valid(_survival_vitals):
@@ -473,6 +485,12 @@ func eat_ration() -> void:
 			_hud.call("show_message", "FRESH VEGETABLES EATEN  /  HUNGER +40")
 		_update_survival_hud(true)
 		return
+	if _eat_crop_food("wheat_food", "WHEAT", 36.0):
+		return
+	if _eat_crop_food("carrot_food", "CARROTS", 40.0):
+		return
+	if _eat_crop_food("tomato_food", "TOMATOES", 38.0):
+		return
 	if get_resource_count("orchard_fruit") > 0:
 		if not _survival_vitals.consume_orchard_fruit():
 			if is_instance_valid(_hud):
@@ -517,12 +535,34 @@ func eat_ration() -> void:
 		_hud.call("show_message", "NO FOOD  /  GROW CROPS OR GATHER BERRIES")
 
 
-func plant_crop_seed() -> bool:
-	if not consume_resource("crop_seed", 1):
-		if is_instance_valid(_hud):
-			_hud.call("show_message", "NO CROP SEEDS  /  HARVEST A MATURE CROP")
-		return false
-	return true
+func get_selected_crop_seed() -> String:
+	return _selected_crop_seed
+
+
+func cycle_crop_seed() -> void:
+	var crop_types := ["wheat", "carrot", "tomato"]
+	var current_index := maxi(crop_types.find(_selected_crop_seed), 0)
+	for offset in range(1, crop_types.size() + 1):
+		var crop_type := str(crop_types[(current_index + offset) % crop_types.size()])
+		var seed_resource := str(crop_type) + "_seed"
+		if get_resource_count(seed_resource) > 0 or get_resource_count("crop_seed") > 0:
+			_selected_crop_seed = crop_type
+			var seed_count := get_resource_count(seed_resource)
+			if seed_count <= 0:
+				seed_count = get_resource_count("crop_seed")
+			notify_farm_message("SELECTED %s SEEDS  /  %d AVAILABLE" % [crop_type.to_upper(), seed_count])
+			return
+	notify_farm_message("NO CROP SEEDS  /  HARVEST A MATURE CROP")
+
+
+func plant_crop_seed(seed_resource: String = "crop_seed") -> bool:
+	if consume_resource(seed_resource, 1):
+		return true
+	if seed_resource != "crop_seed" and consume_resource("crop_seed", 1):
+		return true
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "NO MATCHING CROP SEEDS  /  USE THE SEED RACK")
+	return false
 
 
 func water_crop() -> bool:
@@ -533,10 +573,31 @@ func water_crop() -> bool:
 	return true
 
 
-func harvest_crop(food_quantity: int = 2) -> void:
-	notify_resource_collected("farm_food", "Fresh Vegetables", clampi(food_quantity, 2, 4))
-	notify_resource_collected("crop_seed", "Crop Seeds", 1)
+func harvest_crop(crop_type: String = "carrot", food_quantity: int = 2) -> void:
+	var crop_resources := {
+		"wheat": ["wheat_food", "Wheat", "wheat_seed", "Wheat Seeds"],
+		"carrot": ["carrot_food", "Carrots", "carrot_seed", "Carrot Seeds"],
+		"tomato": ["tomato_food", "Tomatoes", "tomato_seed", "Tomato Seeds"]
+	}
+	var rewards: Array = crop_resources.get(crop_type, ["farm_food", "Fresh Vegetables", "crop_seed", "Crop Seeds"])
+	var safe_quantity := clampi(food_quantity, 2, 5)
+	notify_resource_collected(str(rewards[0]), str(rewards[1]), safe_quantity)
+	notify_resource_collected(str(rewards[2]), str(rewards[3]), 1)
 	notify_resource_collected("plant_scraps", "Plant Scraps", 1)
+
+
+func _eat_crop_food(resource_kind: String, display_name: String, nutrition: float) -> bool:
+	if get_resource_count(resource_kind) <= 0:
+		return false
+	if not is_instance_valid(_survival_vitals) or not _survival_vitals.consume_crop_food(nutrition):
+		if is_instance_valid(_hud):
+			_hud.call("show_message", "HUNGER IS ALREADY FULL")
+		return true
+	consume_resource(resource_kind, 1)
+	if is_instance_valid(_hud):
+		_hud.call("show_message", "%s EATEN  /  HUNGER +%d" % [display_name, roundi(nutrition)])
+	_update_survival_hud(true)
+	return true
 
 
 func make_compost() -> bool:
@@ -664,13 +725,19 @@ func _format_resource_inventory() -> String:
 		"raw_fish": "RAW FISH",
 		"cooked_fish": "COOKED FISH",
 		"clean_water": "WATER",
-		"crop_seed": "SEEDS",
+		"crop_seed": "OLD SEEDS",
+		"wheat_seed": "WHEAT SEEDS",
+		"carrot_seed": "CARROT SEEDS",
+		"tomato_seed": "TOMATO SEEDS",
 		"farm_food": "VEGETABLES",
+		"wheat_food": "WHEAT",
+		"carrot_food": "CARROTS",
+		"tomato_food": "TOMATOES",
 		"orchard_fruit": "FRUIT",
 		"plant_scraps": "PLANT SCRAPS",
 		"compost": "COMPOST"
 	}
-	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "farm_food", "orchard_fruit", "plant_scraps", "compost"]:
+	for resource_kind in ["iron_ore", "quartz", "lumen_crystal", "food_ration", "wild_food", "raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed", "carrot_seed", "tomato_seed", "farm_food", "wheat_food", "carrot_food", "tomato_food", "orchard_fruit", "plant_scraps", "compost"]:
 		var count := get_resource_count(resource_kind)
 		if count > 0:
 			entries.append("%s %d" % [str(labels[resource_kind]), count])

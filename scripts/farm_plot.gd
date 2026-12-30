@@ -26,14 +26,16 @@ func get_interaction_range() -> float:
 func get_interaction_label() -> String:
 	var record := _get_record()
 	if record.is_empty():
-		return "Plant a Crop Seed"
+		var season := str(_world_source.call("get_current_season")) if is_instance_valid(_world_source) and _world_source.has_method("get_current_season") else "SPRING"
+		return "Plant a Crop Seed  /  " + season + "  /  USE seed rack to change"
 	if int(record.get("watered_at_unix", 0)) <= 0:
 		var irrigation_status := str(_world_source.call("get_irrigation_status")) if is_instance_valid(_world_source) and _world_source.has_method("get_irrigation_status") else "MANUAL WATERING"
 		return "Water the planted crop  /  " + irrigation_status
-	var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
+	var remaining := _remaining_seconds(record)
+	var crop_label := str(_world_source.call("get_crop_definition", str(record.get("crop_type", "carrot"))).get("label", "Crop")) if is_instance_valid(_world_source) and _world_source.has_method("get_crop_definition") else "Crop"
 	if remaining > 0:
-		return "Crop growing  /  Optional compost  /  %d sec" % remaining
-	return "Harvest fresh vegetables"
+		return "%s growing  /  %d sec  /  OPTIONAL COMPOST & SOIL FERTILITY" % [crop_label, remaining]
+	return "Harvest fresh vegetables  /  " + crop_label
 
 
 func interact(actor: Node) -> void:
@@ -41,10 +43,18 @@ func interact(actor: Node) -> void:
 		return
 	var record := _get_record()
 	if record.is_empty():
-		if not actor.has_method("plant_crop_seed") or not bool(actor.call("plant_crop_seed")):
+		var crop_type := str(actor.call("get_selected_crop_seed")) if actor.has_method("get_selected_crop_seed") else "carrot"
+		var reason := str(_world_source.call("get_crop_planting_block_reason", _plot_id, crop_type))
+		if not reason.is_empty():
+			_show(actor, reason)
 			return
-		if bool(_world_source.call("plant_farm_crop", _plot_id)):
-			_show(actor, "SEED PLANTED  /  WATER IT TO START GROWTH")
+		var seed_resource := str(_world_source.call("get_crop_seed_resource", crop_type))
+		if seed_resource.is_empty() or not actor.has_method("plant_crop_seed") or not bool(actor.call("plant_crop_seed", seed_resource)):
+			return
+		if bool(_world_source.call("plant_farm_crop", _plot_id, crop_type)):
+			var definition: Dictionary = _world_source.call("get_crop_definition", crop_type)
+			var growth_seconds := int(_world_source.call("get_crop_growth_duration", _plot_id, crop_type))
+			_show(actor, "%s PLANTED  /  WATER TO START %d MIN GROWTH" % [str(definition.get("label", crop_type)).to_upper(), ceili(float(growth_seconds) / 60.0)])
 	elif int(record.get("watered_at_unix", 0)) <= 0:
 		var watered_by_irrigation := bool(_world_source.call("water_farm_crop_from_irrigation", _plot_id))
 		if not watered_by_irrigation:
@@ -53,20 +63,33 @@ func interact(actor: Node) -> void:
 			if not bool(_world_source.call("water_farm_crop", _plot_id)):
 				return
 		var source_label := "RAINWATER IRRIGATION" if watered_by_irrigation else "CLEAN WATER"
-		_show(actor, "CROP WATERED BY %s  /  GROWTH READY IN 4 MINUTES" % source_label)
+		_show(actor, "CROP WATERED BY %s  /  GROWTH STARTED" % source_label)
 	else:
-		var remaining := int(record.get("watered_at_unix", 0)) + 240 - int(Time.get_unix_time_from_system())
+		var remaining := _remaining_seconds(record)
 		if remaining > 0:
 			if actor.has_method("apply_compost_to_crop") and bool(actor.call("apply_compost_to_crop", _plot_id, _world_source)):
 				_refresh_visual()
 				return
 			_show(actor, "CROP GROWING  /  %d SEC REMAINING  /  OPTIONAL COMPOST" % remaining)
 		else:
+			var crop_type := str(record.get("crop_type", "carrot"))
 			var harvest_quantity := int(_world_source.call("harvest_farm_crop", _plot_id))
 			if harvest_quantity > 0:
 				if actor.has_method("harvest_crop"):
-					actor.call("harvest_crop", harvest_quantity)
-				_show(actor, "HARVEST COMPLETE  /  %d VEGETABLES + 1 SEED + PLANT SCRAPS" % harvest_quantity)
+					actor.call("harvest_crop", crop_type, harvest_quantity)
+				var definition: Dictionary = _world_source.call("get_crop_definition", crop_type)
+				_show(actor, "%s HARVEST COMPLETE  /  %d FOOD + 1 SEED + PLANT SCRAPS" % [str(definition.get("label", crop_type)).to_upper(), harvest_quantity])
+	_refresh_visual()
+
+
+func _remaining_seconds(record: Dictionary) -> int:
+	if is_instance_valid(_world_source) and _world_source.has_method("get_farm_crop_remaining_seconds"):
+		return int(_world_source.call("get_farm_crop_remaining_seconds", _plot_id))
+	var watered_at := int(record.get("watered_at_unix", 0))
+	if watered_at <= 0:
+		return -1
+	var ready_at := int(record.get("ready_at_unix", watered_at + int(record.get("growth_seconds", 240))))
+	return maxi(ready_at - int(Time.get_unix_time_from_system()), 0)
 
 
 func _get_record() -> Dictionary:
@@ -107,6 +130,8 @@ func _build_visual() -> void:
 
 
 func _refresh_visual() -> void:
+	if not is_instance_valid(_crop_visual):
+		return
 	for child in _crop_visual.get_children():
 		child.queue_free()
 	var fertility := int(_world_source.call("get_farm_soil_fertility", _plot_id)) if is_instance_valid(_world_source) and _world_source.has_method("get_farm_soil_fertility") else 0
@@ -115,38 +140,73 @@ func _refresh_visual() -> void:
 	var record := _get_record()
 	if record.is_empty():
 		return
+	var crop_type := str(record.get("crop_type", "carrot"))
+	var growth_seconds := maxf(float(record.get("growth_seconds", 240)), 1.0)
 	var watered_at := int(record.get("watered_at_unix", 0))
-	if watered_at <= 0:
-		return
-	var elapsed := int(Time.get_unix_time_from_system()) - watered_at
-	var mature := elapsed >= 240
+	var growth_ratio := 0.0
+	if watered_at > 0:
+		growth_ratio = clampf(float(int(Time.get_unix_time_from_system()) - watered_at) / growth_seconds, 0.0, 1.0)
 	var stem_material := StandardMaterial3D.new()
-	stem_material.albedo_color = Color(0.22, 0.43, 0.17) if not mature else Color(0.18, 0.38, 0.12)
 	var leaf_material := StandardMaterial3D.new()
-	leaf_material.albedo_color = Color(0.34, 0.58, 0.20) if not mature else Color(0.42, 0.68, 0.22)
-	var count := 3 if not mature else 5
-	for index in range(count):
+	var produce_material := StandardMaterial3D.new()
+	match crop_type:
+		"wheat":
+			stem_material.albedo_color = Color(0.38, 0.33, 0.13)
+			leaf_material.albedo_color = Color(0.49, 0.61, 0.22)
+			produce_material.albedo_color = Color(0.91, 0.69, 0.24)
+		"tomato":
+			stem_material.albedo_color = Color(0.20, 0.38, 0.15)
+			leaf_material.albedo_color = Color(0.26, 0.55, 0.20)
+			produce_material.albedo_color = Color(0.79, 0.13, 0.09)
+		_:
+			stem_material.albedo_color = Color(0.23, 0.40, 0.16)
+			leaf_material.albedo_color = Color(0.37, 0.60, 0.21)
+			produce_material.albedo_color = Color(0.91, 0.37, 0.13)
+	for index in range(3):
 		var plant := Node3D.new()
+		plant.position = Vector3(-0.58 + float(index) * 0.58, 0.0, 0.0)
+		var height := lerpf(0.11, 0.58 if crop_type != "wheat" else 0.78, growth_ratio)
+		if watered_at <= 0:
+			height = 0.11
 		var stem_mesh := CylinderMesh.new()
-		stem_mesh.top_radius = 0.025
-		stem_mesh.bottom_radius = 0.045
-		stem_mesh.height = 0.35 if not mature else 0.62
+		stem_mesh.top_radius = 0.018
+		stem_mesh.bottom_radius = 0.042
+		stem_mesh.height = height
 		var stem := MeshInstance3D.new()
 		stem.mesh = stem_mesh
 		stem.material_override = stem_material
-		stem.position.y = stem_mesh.height * 0.5 + 0.1
+		stem.position.y = height * 0.5 + 0.1
 		plant.add_child(stem)
 		var leaf_mesh := SphereMesh.new()
-		leaf_mesh.radius = 0.13 if not mature else 0.19
-		leaf_mesh.height = 0.12 if not mature else 0.16
+		leaf_mesh.radius = 0.12 + growth_ratio * 0.055
+		leaf_mesh.height = 0.10 + growth_ratio * 0.05
 		for side in [-1.0, 1.0]:
 			var leaf := MeshInstance3D.new()
 			leaf.mesh = leaf_mesh
 			leaf.material_override = leaf_material
-			leaf.position = Vector3(side * 0.12, stem_mesh.height * 0.58, 0.0)
-			leaf.scale = Vector3(1.0, 0.65, 1.7)
+			leaf.position = Vector3(side * 0.10, height * 0.62, 0.0)
+			leaf.scale = Vector3(1.0, 0.58, 1.65)
 			plant.add_child(leaf)
-		plant.position = Vector3(-0.58 + float(index) * 0.29, 0.0, 0.0)
+		if growth_ratio >= 0.55 and crop_type != "carrot":
+			for fruit_index in range(2 if crop_type == "tomato" else 1):
+				var fruit_mesh := SphereMesh.new()
+				fruit_mesh.radius = 0.10 if crop_type == "tomato" else 0.055
+				fruit_mesh.height = fruit_mesh.radius * 1.8
+				var fruit := MeshInstance3D.new()
+				fruit.mesh = fruit_mesh
+				fruit.material_override = produce_material
+				fruit.position = Vector3(0.0, height * 0.78 + float(fruit_index) * 0.13, 0.0)
+				plant.add_child(fruit)
+		if crop_type == "carrot" and watered_at > 0:
+			var root_mesh := SphereMesh.new()
+			root_mesh.radius = 0.12 + growth_ratio * 0.08
+			root_mesh.height = 0.24 + growth_ratio * 0.14
+			var root := MeshInstance3D.new()
+			root.mesh = root_mesh
+			root.material_override = produce_material
+			root.position.y = -0.025
+			root.scale = Vector3(0.75, 1.0, 0.75)
+			plant.add_child(root)
 		_crop_visual.add_child(plant)
 
 

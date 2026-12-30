@@ -7,6 +7,54 @@ const CookingCampfireScript = preload("res://scripts/cooking_campfire.gd")
 const FarmPlotScript = preload("res://scripts/farm_plot.gd")
 const CompostBinScript = preload("res://scripts/compost_bin.gd")
 const RainwaterCisternScript = preload("res://scripts/rainwater_cistern.gd")
+const CropSeedRackScript = preload("res://scripts/crop_seed_rack.gd")
+
+const SEASON_NAMES := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
+const SEASON_LENGTH_SECONDS := 1800.0
+const CROP_DEFINITIONS := {
+	"wheat": {
+		"label": "Wheat",
+		"seed_resource": "wheat_seed",
+		"food_resource": "wheat_food",
+		"food_label": "Wheat",
+		"seasons": ["SPRING", "AUTUMN"],
+		"minimum_temperature": 5.0,
+		"maximum_temperature": 30.0,
+		"ideal_minimum_temperature": 12.0,
+		"ideal_maximum_temperature": 24.0,
+		"growth_seconds": 300,
+		"base_yield": 2,
+		"nutrition": 36.0
+	},
+	"carrot": {
+		"label": "Carrot",
+		"seed_resource": "carrot_seed",
+		"food_resource": "carrot_food",
+		"food_label": "Carrots",
+		"seasons": ["SPRING", "AUTUMN", "WINTER"],
+		"minimum_temperature": 2.0,
+		"maximum_temperature": 30.0,
+		"ideal_minimum_temperature": 8.0,
+		"ideal_maximum_temperature": 22.0,
+		"growth_seconds": 240,
+		"base_yield": 3,
+		"nutrition": 40.0
+	},
+	"tomato": {
+		"label": "Tomato",
+		"seed_resource": "tomato_seed",
+		"food_resource": "tomato_food",
+		"food_label": "Tomatoes",
+		"seasons": ["SPRING", "SUMMER"],
+		"minimum_temperature": 15.0,
+		"maximum_temperature": 38.0,
+		"ideal_minimum_temperature": 20.0,
+		"ideal_maximum_temperature": 32.0,
+		"growth_seconds": 360,
+		"base_yield": 3,
+		"nutrition": 38.0
+	}
+}
 
 const RAINWATER_CAPACITY := 8
 const RAINWATER_SECONDS_PER_UNIT := 34.0
@@ -36,12 +84,108 @@ var _rainwater_collection_progress := 0.0
 var _irrigation_enabled := true
 var _auto_irrigation_elapsed := 0.0
 var _environment_source: Node
+var _season_index := 0
+var _season_elapsed_seconds := 0.0
 var _discovered_creatures: Dictionary = {}
 var _tamed_creature_records: Dictionary = {}
 var _transported_creature_records: Dictionary = {}
 var _rift_anchor_activated := false
 var _survival_shelter_center := Vector3.ZERO
 var _has_survival_shelter := false
+
+func _process(delta: float) -> void:
+	_season_elapsed_seconds += maxf(delta, 0.0)
+	_normalize_season_clock()
+
+
+func _normalize_season_clock() -> void:
+	if _season_elapsed_seconds < SEASON_LENGTH_SECONDS:
+		return
+	var seasons_advanced := int(floor(_season_elapsed_seconds / SEASON_LENGTH_SECONDS))
+	_season_elapsed_seconds = fposmod(_season_elapsed_seconds, SEASON_LENGTH_SECONDS)
+	_season_index = posmod(_season_index + seasons_advanced, SEASON_NAMES.size())
+
+
+func get_current_season() -> String:
+	return str(SEASON_NAMES[_season_index])
+
+
+func get_season_progress() -> float:
+	return clampf(_season_elapsed_seconds / SEASON_LENGTH_SECONDS, 0.0, 1.0)
+
+
+func get_crop_types() -> Array[String]:
+	return ["wheat", "carrot", "tomato"]
+
+
+func get_crop_definition(crop_type: String) -> Dictionary:
+	var definition = CROP_DEFINITIONS.get(crop_type, {})
+	if definition is Dictionary:
+		return definition.duplicate(true)
+	return {}
+
+
+func get_crop_seed_resource(crop_type: String) -> String:
+	return str(CROP_DEFINITIONS.get(crop_type, {}).get("seed_resource", ""))
+
+
+func get_crop_planting_block_reason(plot_id: String, crop_type: String) -> String:
+	if plot_id not in ["starter_plot_1", "starter_plot_2", "starter_plot_3"]:
+		return "UNKNOWN FARM PLOT"
+	if _farm_crop_records.has(plot_id):
+		return "THIS PLOT ALREADY HAS A CROP"
+	if not CROP_DEFINITIONS.has(crop_type):
+		return "SELECT A VALID CROP SEED"
+	var definition: Dictionary = CROP_DEFINITIONS[crop_type]
+	var season := get_current_season()
+	var allowed_seasons: Array = definition.get("seasons", [])
+	if not allowed_seasons.has(season):
+		return "%s IS OUT OF SEASON  /  CURRENT SEASON %s" % [str(definition.get("label", crop_type)).to_upper(), season]
+	var plot_position := _get_farm_plot_world_position(plot_id)
+	var local_temperature := get_temperature_celsius(plot_position.x, get_height(plot_position.x, plot_position.z), plot_position.z)
+	if local_temperature < float(definition.get("minimum_temperature", -100.0)):
+		return "%s NEEDS WARMER WEATHER  /  %.1f°C HERE" % [str(definition.get("label", crop_type)).to_upper(), local_temperature]
+	if local_temperature > float(definition.get("maximum_temperature", 100.0)):
+		return "%s NEEDS COOLER WEATHER  /  %.1f°C HERE" % [str(definition.get("label", crop_type)).to_upper(), local_temperature]
+	return ""
+
+
+func can_plant_farm_crop(plot_id: String, crop_type: String) -> bool:
+	return get_crop_planting_block_reason(plot_id, crop_type).is_empty()
+
+
+func get_crop_growth_duration(plot_id: String, crop_type: String) -> int:
+	var definition: Dictionary = CROP_DEFINITIONS.get(crop_type, {})
+	if definition.is_empty():
+		return 240
+	var base_seconds := float(definition.get("growth_seconds", 240))
+	var plot_position := _get_farm_plot_world_position(plot_id)
+	var local_temperature := get_temperature_celsius(plot_position.x, get_height(plot_position.x, plot_position.z), plot_position.z)
+	var ideal_min := float(definition.get("ideal_minimum_temperature", -100.0))
+	var ideal_max := float(definition.get("ideal_maximum_temperature", 100.0))
+	if local_temperature < ideal_min or local_temperature > ideal_max:
+		base_seconds *= 1.35
+	if get_moisture(plot_position.x, plot_position.z) < 0.32:
+		base_seconds *= 1.15
+	return clampi(roundi(base_seconds), 120, 900)
+
+
+func get_farm_crop_remaining_seconds(plot_id: String) -> int:
+	var record: Dictionary = _farm_crop_records.get(plot_id, {})
+	if record.is_empty() or int(record.get("watered_at_unix", 0)) <= 0:
+		return -1
+	var ready_at := int(record.get("ready_at_unix", int(record.get("watered_at_unix", 0)) + int(record.get("growth_seconds", 240))))
+	return maxi(ready_at - int(Time.get_unix_time_from_system()), 0)
+
+
+func _get_farm_plot_world_position(plot_id: String) -> Vector3:
+	var plot_index := ["starter_plot_1", "starter_plot_2", "starter_plot_3"].find(plot_id)
+	if plot_index < 0:
+		return Vector3.ZERO
+	var x := -11.0 + float(plot_index) * 2.35
+	var z := -8.9
+	return Vector3(x, get_height(x, z), z)
+
 
 func build_world() -> void:
 	_configure_noise()
@@ -868,6 +1012,9 @@ func get_persistent_state() -> Dictionary:
 		"rainwater_units": _rainwater_units,
 		"rainwater_collection_progress": _rainwater_collection_progress,
 		"auto_irrigation_enabled": _irrigation_enabled,
+		"season_index": _season_index,
+		"season_elapsed_seconds": _season_elapsed_seconds,
+		"season_saved_at_unix": now_unix,
 		"discovered_creatures": discovered_records,
 		"tamed_creatures": tamed_records,
 		"transported_creatures": transported_records
@@ -922,8 +1069,21 @@ func load_persistent_state(state: Dictionary) -> bool:
 			if plot_id in ["starter_plot_1", "starter_plot_2", "starter_plot_3"] and crop_value is Dictionary:
 				var planted_at := int(crop_value.get("planted_at_unix", 0))
 				var watered_at := int(crop_value.get("watered_at_unix", 0))
+				var crop_type := str(crop_value.get("crop_type", "carrot"))
+				if not CROP_DEFINITIONS.has(crop_type):
+					crop_type = "carrot"
+				var growth_seconds := clampi(int(crop_value.get("growth_seconds", 240)), 120, 900)
 				if planted_at > 0 and planted_at <= now_unix and watered_at >= 0 and watered_at <= now_unix:
-					_farm_crop_records[plot_id] = {"planted_at_unix": planted_at, "watered_at_unix": watered_at}
+					var restored_record := {
+						"crop_type": crop_type,
+						"planted_at_unix": planted_at,
+						"watered_at_unix": watered_at,
+						"growth_seconds": growth_seconds
+					}
+					if watered_at > 0:
+						var saved_ready_at := int(crop_value.get("ready_at_unix", watered_at + growth_seconds))
+						restored_record["ready_at_unix"] = clampi(saved_ready_at, watered_at + 120, watered_at + 900)
+					_farm_crop_records[plot_id] = restored_record
 
 	_farm_soil_fertility.clear()
 	var soil_value = state.get("farm_soil_fertility", {})
@@ -941,6 +1101,12 @@ func load_persistent_state(state: Dictionary) -> bool:
 		_rainwater_collection_progress = 0.0
 	_irrigation_enabled = bool(state.get("auto_irrigation_enabled", true))
 	_auto_irrigation_elapsed = 0.0
+	_season_index = clampi(int(state.get("season_index", 0)), 0, SEASON_NAMES.size() - 1)
+	_season_elapsed_seconds = clampf(float(state.get("season_elapsed_seconds", 0.0)), 0.0, SEASON_LENGTH_SECONDS)
+	var season_saved_at := int(state.get("season_saved_at_unix", now_unix))
+	var offline_seconds := clampi(now_unix - season_saved_at, 0, 2592000)
+	_season_elapsed_seconds += float(offline_seconds)
+	_normalize_season_clock()
 
 	_discovered_creatures.clear()
 	var discovered_value = state.get("discovered_creatures", [])
@@ -1401,8 +1567,16 @@ func _create_starter_farm() -> void:
 		plot.position = Vector3(x, get_height(x, z) + 0.04, z)
 		plot.call("configure", "starter_plot_%d" % (plot_index + 1), self)
 		add_child(plot)
+	_create_crop_seed_rack()
 	_create_rainwater_cistern()
 	_create_irrigation_channels()
+
+
+func _create_crop_seed_rack() -> void:
+	var seed_rack := CropSeedRackScript.new()
+	seed_rack.name = "FrontierCropSeedRack"
+	seed_rack.position = Vector3(-4.0, get_height(-4.0, -11.0), -11.0)
+	add_child(seed_rack)
 
 
 func _create_rainwater_cistern() -> void:
@@ -1513,7 +1687,9 @@ func water_farm_crop_from_irrigation(plot_id: String) -> bool:
 	if int(record.get("watered_at_unix", 0)) > 0:
 		return false
 	_rainwater_units -= 1
-	record["watered_at_unix"] = int(Time.get_unix_time_from_system())
+	var now_unix := int(Time.get_unix_time_from_system())
+	record["watered_at_unix"] = now_unix
+	record["ready_at_unix"] = now_unix + int(record.get("growth_seconds", 240))
 	_farm_crop_records[plot_id] = record
 	return true
 
@@ -1533,7 +1709,8 @@ func can_apply_farm_compost(plot_id: String) -> bool:
 	var record: Dictionary = _farm_crop_records[plot_id]
 	var watered_at := int(record.get("watered_at_unix", 0))
 	var now_unix := int(Time.get_unix_time_from_system())
-	return watered_at > 0 and now_unix < watered_at + 240
+	var ready_at := int(record.get("ready_at_unix", watered_at + int(record.get("growth_seconds", 240))))
+	return watered_at > 0 and now_unix < ready_at
 
 
 func apply_farm_compost(plot_id: String) -> bool:
@@ -1547,10 +1724,17 @@ func get_farm_crop_record(plot_id: String) -> Dictionary:
 	return (_farm_crop_records.get(plot_id, {}) as Dictionary).duplicate(true)
 
 
-func plant_farm_crop(plot_id: String) -> bool:
-	if plot_id not in ["starter_plot_1", "starter_plot_2", "starter_plot_3"] or _farm_crop_records.has(plot_id):
+func plant_farm_crop(plot_id: String, crop_type: String = "carrot") -> bool:
+	if not can_plant_farm_crop(plot_id, crop_type):
 		return false
-	_farm_crop_records[plot_id] = {"planted_at_unix": int(Time.get_unix_time_from_system()), "watered_at_unix": 0}
+	var now_unix := int(Time.get_unix_time_from_system())
+	var growth_seconds := get_crop_growth_duration(plot_id, crop_type)
+	_farm_crop_records[plot_id] = {
+		"crop_type": crop_type,
+		"planted_at_unix": now_unix,
+		"watered_at_unix": 0,
+		"growth_seconds": growth_seconds
+	}
 	return true
 
 
@@ -1560,7 +1744,9 @@ func water_farm_crop(plot_id: String) -> bool:
 	var record: Dictionary = _farm_crop_records[plot_id]
 	if int(record.get("watered_at_unix", 0)) > 0:
 		return false
-	record["watered_at_unix"] = int(Time.get_unix_time_from_system())
+	var now_unix := int(Time.get_unix_time_from_system())
+	record["watered_at_unix"] = now_unix
+	record["ready_at_unix"] = now_unix + int(record.get("growth_seconds", 240))
 	_farm_crop_records[plot_id] = record
 	return true
 
@@ -1570,9 +1756,13 @@ func harvest_farm_crop(plot_id: String) -> int:
 		return 0
 	var record: Dictionary = _farm_crop_records[plot_id]
 	var watered_at := int(record.get("watered_at_unix", 0))
-	if watered_at <= 0 or int(Time.get_unix_time_from_system()) < watered_at + 240:
+	var ready_at := int(record.get("ready_at_unix", watered_at + int(record.get("growth_seconds", 240))))
+	if watered_at <= 0 or int(Time.get_unix_time_from_system()) < ready_at:
 		return 0
-	var harvest_quantity := 2 + get_farm_soil_fertility(plot_id)
+	var crop_type := str(record.get("crop_type", "carrot"))
+	var definition: Dictionary = CROP_DEFINITIONS.get(crop_type, CROP_DEFINITIONS["carrot"])
+	var base_yield := int(definition.get("base_yield", 2))
+	var harvest_quantity := 2 + get_farm_soil_fertility(plot_id) + maxi(base_yield - 2, 0)
 	_farm_soil_fertility[plot_id] = maxi(get_farm_soil_fertility(plot_id) - 1, 0)
 	_farm_crop_records.erase(plot_id)
 	return harvest_quantity

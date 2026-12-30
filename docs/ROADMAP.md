@@ -174,9 +174,9 @@ The game is developed as one repository and one coherent project. Each milestone
 
 ## Phase — Farming and food choice
 - [x] Add three code-generated starter crop beds near the frontier camp.
-- [x] Plant seeds, water crops using clean water, and grow crops over four real-world minutes.
+- [x] Plant crop-specific seeds, water crops using clean water or the rainwater cistern, and grow crops over a climate-adjusted four-to-six-minute base window.
 - [x] Preserve planted/watered crop timestamps in world saves so growth continues while offline.
-- [x] Harvest two fresh vegetables and one replacement seed per mature crop.
+- [x] Harvest crop-specific food yields and return the matching replacement seed plus plant scraps.
 - [x] Add vegetables to survival nutrition and prioritise plant-based food when using the shared FOOD action.
 - [x] Keep fishing and cooking optional; no hunting or meat consumption is required to survive.
 - [ ] Validate crop visuals, save/load and interaction on Godot 4.8 and Android.
@@ -195,7 +195,7 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Return plant scraps from vegetable and fruit harvests.
 - [x] Add a code-generated compost bin that converts three plant scraps into one compost.
 - [x] Allow compost to be applied optionally during crop growth, with a two-rank fertility cap.
-- [x] Increase harvest yield from two to up to four vegetables using soil fertility.
+- [x] Add bounded soil-fertility yield bonuses on top of each crop's base harvest quantity.
 - [x] Persist soil fertility per starter plot; fertility declines by one after each harvest.
 - [ ] Validate compost crafting, soil visuals, save/load, and yield balance in Godot 4.8 on Android.
 
@@ -208,3 +208,16 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Keep manual clean-water watering as a fallback when automation is disabled or the tank is empty.
 - [x] Persist tank volume, collection progress, and automation preference in the world save.
 - [ ] Validate rain collection, irrigation timing, visuals, and save/load in Godot 4.8 on Android.
+
+
+## Phase — Seasonal crops and crop diversity
+- [x] Add a saved four-season calendar with 30-minute seasons and offline catch-up.
+- [x] Add Wheat, Carrot, and Tomato crop definitions with distinct planting seasons.
+- [x] Gate planting by seasonal availability and local temperature tolerance.
+- [x] Adjust growth duration using crop-specific ideal temperature ranges and regional soil moisture.
+- [x] Add an interactable Seed Rack and persistent selected crop type.
+- [x] Save typed seed and crop-food inventories; return the corresponding seed after harvest.
+- [x] Add crop-specific generated plant visuals and distinct harvest yields/nutrition.
+- [x] Keep plant-based crops ahead of meat foods in the shared FOOD action; keep hunting and meat optional.
+- [x] Restore legacy generic seed inventories and older generic crop records safely.
+- [ ] Validate season transitions, crop visuals, climate gates, and saves in Godot 4.8 on Android.

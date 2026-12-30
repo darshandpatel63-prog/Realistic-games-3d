@@ -24,7 +24,7 @@ func _initialize() -> void:
 	_check(player_source.contains("func harvest_crop"), "harvest rewards vegetables and seed")
 	_check(vitals_source.contains("func consume_farm_food"), "vegetables restore hunger")
 	_check(player_source.find('get_resource_count("farm_food")') < player_source.find('get_resource_count("cooked_fish")'), "plant food has priority")
-	_check(player_source.contains("Plant a Crop Seed"), "plant prompt")
+	_check(farm_source.contains("Plant a Crop Seed"), "plant prompt")
 	_check(world_source.contains("_create_starter_farm()"), "starter farm is created")
 	_check(world_source.contains("Time.get_unix_time_from_system()"), "offline elapsed-time growth")
 	_check(world_source.contains("watered_at_unix"), "watering timestamp persists")

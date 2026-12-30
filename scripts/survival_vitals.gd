@@ -103,6 +103,13 @@ func consume_farm_food() -> bool:
 	return true
 
 
+func consume_crop_food(nutrition: float) -> bool:
+	if _hunger >= 99.0:
+		return false
+	_hunger = minf(_hunger + clampf(nutrition, 1.0, 60.0), MAX_STAT)
+	return true
+
+
 func consume_cooked_fish() -> bool:
 	if _hunger >= 99.0:
 		return false

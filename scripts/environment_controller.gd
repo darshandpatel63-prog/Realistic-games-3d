@@ -136,7 +136,8 @@ func get_status_text() -> String:
 	var minute := total_minutes % 60
 	var temperature := _get_current_temperature()
 	var zone := _temperature_zone_name(temperature)
-	return "%02d:%02d  |  %s  |  %.1f°C %s  |  WIND %d%%" % [hour, minute, _weather_name(), temperature, zone, roundi(_wind_strength * 100.0)]
+	var season := str(_world_reference.call("get_current_season")) if is_instance_valid(_world_reference) and _world_reference.has_method("get_current_season") else "SPRING"
+	return "%02d:%02d  |  %s  |  %s  |  %.1f°C %s  |  WIND %d%%" % [hour, minute, season, _weather_name(), temperature, zone, roundi(_wind_strength * 100.0)]
 
 
 func _create_sky_and_lighting() -> void:

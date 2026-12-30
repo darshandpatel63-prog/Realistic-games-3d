@@ -182,7 +182,7 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 ## Farming and food-choice implementation
 - Three fixed starter plots are code-generated beside the shelter and use the shared interactable system.
 - Plot state is owned by WorldBuilder and persisted as validated plot IDs with Unix planting/watering timestamps. Growth takes four minutes after watering and continues while the app is closed.
-- A crop consumes one starter/recovered seed and one clean-water portion, then harvest returns two vegetable servings and one seed.
+- A crop consumes one matching starter/recovered seed and one clean-water portion (or one stored rainwater portion through automatic irrigation); crop-specific growth and yields are described in the Seasonal crop system section.
 - The FOOD action prioritises vegetables and gathered berries before ration and cooked fish. Hunting, fishing, and meat are optional activities, not survival gates. No dietary identity question or forced choice is presented.
 
 
@@ -196,7 +196,7 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 ## Compost and soil fertility
 - Vegetable and orchard harvests add one plant-scrap item. A code-generated starter compost bin converts three scraps into one compost item.
 - Compost can be applied to a watered crop before maturity. Each starter plot has a saved soil-fertility rank from 0 to 2; each compost application adds one rank.
-- Mature crop yield is two vegetables plus its current fertility rank. After harvest, fertility decreases by one rather than resetting completely. This keeps compost optional and gives a modest, bounded benefit.
+- Mature crop yield is based on its crop definition plus the current fertility rank. After harvest, fertility decreases by one rather than resetting completely. This keeps compost optional and gives a modest, bounded benefit.
 - Player inventory persists plant scraps and compost; WorldBuilder persists plot fertility separately from active crop growth records. Old saves default both new inventory counts and all fertility ranks to zero.
 
 ## Irrigation and rainwater management
@@ -207,3 +207,14 @@ The initial frontier is a single generated terrain region, not yet a streamed in
 - Automatic irrigation is enabled by default. At a 22-second service interval, it waters the next planted/unwatered starter plot and consumes one stored rainwater portion. The cistern interaction toggles automation; when the tank is empty or automation is off, the existing manual clean-water watering path remains available.
 - WorldBuilder saves the stored units, fractional rainfall progress, and automation preference. Restore clamps the tank to capacity, bounds fractional progress, and defaults older saves to an empty cistern with automation enabled.
 - `tests/irrigation_water_smoke.gd` covers rain collection thresholds, capacity/state persistence, automatic watering, irrigation consumption, manual fallback, cistern interaction, and live environment wiring. Source assertions require Godot 4.8 execution before runtime acceptance.
+
+
+## Seasonal crop system
+
+- `WorldBuilder` owns a four-season calendar (Spring, Summer, Autumn, Winter). A season lasts 1,800 real seconds, equivalent to two current 15-minute in-game day cycles. Season index and elapsed time are saved; the saved Unix timestamp allows bounded offline catch-up when an expedition is reopened.
+- Three data-driven crop definitions are authoritative: Wheat (Spring/Autumn), Carrot (Spring/Autumn/Winter), and Tomato (Spring/Summer). Each defines its seed resource, food resource, safe and ideal temperature bands, base growth duration, base yield, and hunger restoration.
+- `CropSeedRack` joins the shared interactable group and cycles the player's selected crop among seed types the player owns. The selected seed and all typed seed/food resources are part of the player save. Existing generic `crop_seed` stock remains a planting fallback for legacy saves.
+- `WorldBuilder.can_plant_farm_crop` applies season and local regional-temperature checks. `get_crop_growth_duration` starts from the crop's base time and applies penalties for non-ideal local temperature and low regional moisture. Watering stores an explicit ready-at Unix timestamp, so the selected duration survives chunk/scene recreation and application closure.
+- `FarmPlot` creates distinct Wheat, Carrot, and Tomato silhouettes using procedural meshes. Harvest yields the crop-specific food item and replacement seed plus plant scraps; soil fertility remains an optional additive yield bonus. Player FOOD prioritises existing vegetables and all three crop foods, then fruit/berries, before ration or cooked fish. No dietary identity prompt or mandatory hunting/meat path is introduced.
+- Older crop records without a crop type are restored as Carrots with their legacy four-minute growth deadline. Typed records are validated and saved crop deadlines are bounded; older generic seeds remain usable for planting any currently selected crop.
+- `tests/seasonal_crops_smoke.gd` adds source assertions for season rollover/offline persistence, crop definitions and season/climate gates, growth modifiers, seed rack interaction, typed inventory/save behavior, crop-specific food rewards, and legacy compatibility. These assertions require execution in Godot 4.8 before runtime acceptance.
