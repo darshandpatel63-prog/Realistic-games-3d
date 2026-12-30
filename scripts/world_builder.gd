@@ -19,6 +19,7 @@ var _nature_assets: Dictionary = {}
 var _wildlife_audio: Node
 var _collected_resource_ids: Dictionary = {}
 var _discovered_creatures: Dictionary = {}
+var _tamed_creature_records: Dictionary = {}
 
 func build_world() -> void:
 	_configure_noise()
@@ -374,6 +375,30 @@ func get_discovered_creature_names() -> Array[String]:
 		names.append(str(_discovered_creatures[species_id]))
 	names.sort()
 	return names
+
+func register_tamed_creature(creature_id: String, species_id: String, display_name: String) -> bool:
+	if creature_id.is_empty() or species_id.is_empty() or display_name.is_empty():
+		return false
+	if _tamed_creature_records.has(creature_id):
+		return false
+	_tamed_creature_records[creature_id] = {
+		"species_id": species_id,
+		"display_name": display_name
+	}
+	return true
+
+
+func is_creature_tamed(creature_id: String) -> bool:
+	return _tamed_creature_records.has(creature_id)
+
+
+func get_tamed_creature_count() -> int:
+	return _tamed_creature_records.size()
+
+
+func get_tamed_creature_records() -> Dictionary:
+	return _tamed_creature_records.duplicate(true)
+
 
 func mark_resource_collected(resource_id: String) -> void:
 	if not resource_id.is_empty():
