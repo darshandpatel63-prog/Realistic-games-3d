@@ -5,6 +5,7 @@ signal jump_requested
 signal interact_requested
 signal sprint_changed(value: bool)
 signal view_toggle_requested
+signal sensitivity_step_requested(step: float)
 
 const JOYSTICK_RADIUS := 68.0
 const PAD_SIZE := Vector2(190.0, 190.0)
@@ -57,6 +58,11 @@ func _create_action_buttons() -> void:
 
 	var view_button := _make_button("VIEW", 116.0, 108.0)
 	view_button.pressed.connect(func(): view_toggle_requested.emit())
+
+	var sensitivity_down := _make_button("LOOK-", 204.0, 34.0)
+	sensitivity_down.pressed.connect(func(): sensitivity_step_requested.emit(-0.00025))
+	var sensitivity_up := _make_button("LOOK+", 204.0, 108.0)
+	sensitivity_up.pressed.connect(func(): sensitivity_step_requested.emit(0.00025))
 
 func _make_button(caption: String, right_margin: float, bottom_margin: float) -> Button:
 	var button := Button.new()
