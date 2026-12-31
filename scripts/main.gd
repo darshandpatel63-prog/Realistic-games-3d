@@ -92,7 +92,7 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 	if has_saved_game:
 		player.call("load_persistent_state", saved_payload.get("player", {}))
 	else:
-		player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 2.2, 0.0)
+		player.global_position = Vector3(0.0, world.get_height(0.0, 0.0) + 0.55, 0.0)
 	world.set_streaming_target(player)
 	environment_controller.set_follow_target(player)
 	environment_controller.wind_changed.connect(world.set_environment_wind)
