@@ -161,7 +161,7 @@ const PRODUCTION_RECIPES := {
 }
 
 @export var world_seed: int = 6042026
-@export var world_size: float = 260.0
+@export var world_size: float = 256.0
 @export_range(33, 193, 8) var grid_resolution: int = 129
 @export_range(0, 500, 10) var tree_count: int = 165
 @export_range(0, 200, 5) var rock_count: int = 62
@@ -319,6 +319,9 @@ func _get_farm_plot_world_position(plot_id: String) -> Vector3:
 
 func build_world() -> void:
 	_configure_noise()
+	# Build one continuous, collision-backed terrain surface before camp props.
+	# Chunk streaming then supplies extra terrain only beyond this starter world.
+	_create_terrain()
 	_create_water()
 	_create_nature_assets()
 	_create_survival_shelter()
