@@ -348,5 +348,13 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add source smoke coverage for farm harvest, rainwater replant, automatic milling, output routing, storage-full behavior, and persistence.
 - [ ] Run automated production, queue, farming, and storage smoke tests in Godot 4.8 and validate the new hub on Android.
 
+### Physical Factory Conveyor Network — first slice implemented in source; runtime acceptance pending
+- [x] Add procedural roller-belt geometry with separate Grain Mill and Field Fabricator output routes to Base Storage.
+- [x] Move Flour and Precision Component outputs as tracked cargo records with visible 3D crates travelling for 4.5 seconds.
+- [x] Reserve weighted Base Storage capacity while cargo is moving; full storage leaves machine output untouched.
+- [x] Save and restore cargo route, resource, sequence, and remaining travel time with legacy-safe empty defaults.
+- [x] Extend automated production source smoke coverage for belt visuals, item delivery, no-duplicate behavior, storage reservations, and full-storage protection.
+- [ ] Run conveyor and production smoke tests in Godot 4.8 and validate belt clearance, camera visibility, and touch interactions on Android.
+
 ### Planned next
-- [ ] Add physical conveyor/pipe links, visual material movement, and assignable station routing.
+- [ ] Add Base Storage-to-machine input conveyors, junctions, automatic sorting, and assignable station routing.

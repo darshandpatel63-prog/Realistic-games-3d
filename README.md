@@ -170,3 +170,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs
 - Base storage uses weighted capacity: Iron Ore and Quartz use two units, Lumen Crystal uses three, and other resources use one or two units. Storage inventory is saved with the world and restored with a capacity-safe clamp.
 - The **Rainwater Utility Station** upgrades the rainwater cistern from 8 to 16 units for 6 Iron Ore + 3 Quartz. Existing stored water and irrigation state are preserved; the larger capacity is saved with the world.
 - These utilities are starter-base infrastructure. The broader power grid, pipes to player-built structures, automated production chains, and settlement services remain future work.
+
+
+## Physical Factory Conveyor Network — first slice
+
+- Two fully procedural 3D roller-belt lanes connect the Grain Mill and Field Fabricator output areas to Base Storage. Guard rails, rollers, route labels, and moving cargo crates use built-in Godot geometry; no imported models are required.
+- Automated Flour and Precision Component outputs leave a machine only after a matching conveyor cargo record is created. Cargo travels for 4.5 seconds and is delivered exactly once on arrival.
+- Destination capacity is reserved while cargo is in transit. Manual deposits and farm automation see the reserved capacity, so they cannot overfill the chest; when capacity is unavailable, output stays in the machine buffer.
+- Conveyor cargo sequence, route, item, and remaining travel time are saved and restored. Older saves default to no in-transit cargo.
+- Source smoke coverage extends the automated production test with moving visuals, mid-route save/load, capacity reservation, successful arrival, and full-storage protection. Godot 4.8 runtime and Android validation remain pending.

@@ -30,8 +30,11 @@ const PowerPrioritySelectorScript = preload("res://scripts/power_priority_select
 const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
 const ProductionControlSwitchScript = preload("res://scripts/production_control_switch.gd")
 const ProductionAutomationHubScript = preload("res://scripts/production_automation_hub.gd")
+const FactoryConveyorNetworkScript = preload("res://scripts/factory_conveyor_network.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
+const FACTORY_CONVEYOR_MAX_CARGO := 8
+const FACTORY_CONVEYOR_TRAVEL_SECONDS := 4.5
 const BASE_STORAGE_RESOURCE_ORDER := [
 	"iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food",
 	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
@@ -196,6 +199,9 @@ var _power_priority_mode := "balanced"
 var _power_status_elapsed := 0.0
 var _production_automation_enabled := false
 var _production_automation_elapsed := 0.0
+var _factory_conveyor_cargo: Array[Dictionary] = []
+var _next_factory_conveyor_cargo_id := 1
+var _factory_conveyor_network: Node3D
 var _production_station_state: Dictionary = {
 	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
 	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
@@ -207,6 +213,7 @@ func _process(delta: float) -> void:
 	_normalize_season_clock()
 	_update_base_power(safe_delta)
 	_update_production_automation(safe_delta)
+	_update_factory_conveyors(safe_delta)
 
 
 func _normalize_season_clock() -> void:
@@ -312,6 +319,7 @@ func build_world() -> void:
 	_create_water_utility_station()
 	_create_power_infrastructure()
 	_create_production_automation_hub()
+	_create_factory_conveyor_network()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -1137,6 +1145,8 @@ func get_persistent_state() -> Dictionary:
 		"base_power_priority_mode": _power_priority_mode,
 		"production_stations": get_production_persistent_state(),
 		"production_automation_enabled": _production_automation_enabled,
+		"factory_conveyor_cargo": _factory_conveyor_cargo.duplicate(true),
+		"factory_conveyor_next_id": _next_factory_conveyor_cargo_id,
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1174,6 +1184,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
 	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
 	_restore_production_persistent_state(state.get("production_stations", {}))
+	_restore_factory_conveyor_cargo(state.get("factory_conveyor_cargo", []), state.get("factory_conveyor_next_id", 1))
 	_production_automation_enabled = bool(state.get("production_automation_enabled", false))
 	_production_automation_elapsed = 0.0
 	if _production_automation_enabled:
@@ -1368,12 +1379,33 @@ func get_base_storage_used_units() -> int:
 	return used
 
 
+func get_factory_conveyor_reserved_units() -> int:
+	var reserved := 0
+	for cargo in _factory_conveyor_cargo:
+		var resource_id := str(cargo.get("resource_id", ""))
+		var quantity := maxi(int(cargo.get("quantity", 0)), 0)
+		reserved += quantity * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0))
+	return reserved
+
+
+func get_factory_conveyor_cargo_count() -> int:
+	return _factory_conveyor_cargo.size()
+
+
+func get_factory_conveyor_status() -> String:
+	return "CONVEYOR CARGO %d/%d  |  STORAGE RESERVED %dU" % [
+		_factory_conveyor_cargo.size(), FACTORY_CONVEYOR_MAX_CARGO, get_factory_conveyor_reserved_units()
+	]
+
+
 func get_base_storage_available_units() -> int:
-	return maxi(BASE_STORAGE_CAPACITY_UNITS - get_base_storage_used_units(), 0)
+	return maxi(BASE_STORAGE_CAPACITY_UNITS - get_base_storage_used_units() - get_factory_conveyor_reserved_units(), 0)
 
 
 func get_base_storage_status() -> String:
-	return "BASE STORAGE  %d/%d UNITS" % [get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS]
+	return "BASE STORAGE  %d/%d UNITS  |  %dU IN TRANSIT" % [
+		get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS, get_factory_conveyor_reserved_units()
+	]
 
 
 func get_solar_generator_tier() -> int:
@@ -1983,10 +2015,10 @@ func _queue_production_job_from_base_storage(station_id: String) -> bool:
 	return true
 
 
-func _store_one_production_output(station_id: String) -> bool:
+func _dispatch_one_production_output(station_id: String) -> bool:
 	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
 	var state: Dictionary = _production_station_state.get(station_id, {})
-	if recipe.is_empty() or state.is_empty():
+	if recipe.is_empty() or state.is_empty() or _factory_conveyor_cargo.size() >= FACTORY_CONVEYOR_MAX_CARGO:
 		return false
 	var output_resource := str(recipe.get("output", ""))
 	var output_buffer: Dictionary = state.get("output_buffer", {})
@@ -1996,14 +2028,105 @@ func _store_one_production_output(station_id: String) -> bool:
 	var output_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 0))
 	if output_weight <= 0 or get_base_storage_available_units() < output_weight:
 		return false
-	_base_storage_inventory[output_resource] = get_base_storage_count(output_resource) + 1
+
+	# Reserve the destination capacity before removing the machine output.
+	var cargo_sequence := _next_factory_conveyor_cargo_id
+	_next_factory_conveyor_cargo_id += 1
+	_factory_conveyor_cargo.append({
+		"id": "factory_cargo_%d" % cargo_sequence,
+		"sequence": cargo_sequence,
+		"station_id": station_id,
+		"resource_id": output_resource,
+		"quantity": 1,
+		"duration_seconds": FACTORY_CONVEYOR_TRAVEL_SECONDS,
+		"remaining_seconds": FACTORY_CONVEYOR_TRAVEL_SECONDS
+	})
 	if available > 1:
 		output_buffer[output_resource] = available - 1
 	else:
 		output_buffer.erase(output_resource)
 	state["output_buffer"] = output_buffer
 	_production_station_state[station_id] = state
+	_sync_factory_conveyor_visuals()
 	return true
+
+
+func _update_factory_conveyors(delta: float) -> void:
+	if delta <= 0.0:
+		_sync_factory_conveyor_visuals()
+		return
+	for index in range(_factory_conveyor_cargo.size()):
+		var cargo: Dictionary = _factory_conveyor_cargo[index]
+		cargo["remaining_seconds"] = maxf(float(cargo.get("remaining_seconds", FACTORY_CONVEYOR_TRAVEL_SECONDS)) - delta, 0.0)
+		_factory_conveyor_cargo[index] = cargo
+
+	for index in range(_factory_conveyor_cargo.size() - 1, -1, -1):
+		var cargo: Dictionary = _factory_conveyor_cargo[index]
+		if float(cargo.get("remaining_seconds", 0.0)) > 0.0:
+			continue
+		var resource_id := str(cargo.get("resource_id", ""))
+		var quantity := clampi(int(cargo.get("quantity", 0)), 1, 1)
+		var resource_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0)) * quantity
+		# The cargo itself reserved this capacity, so delivery cannot overfill the chest.
+		if resource_weight <= 0 or get_base_storage_used_units() + get_factory_conveyor_reserved_units() > BASE_STORAGE_CAPACITY_UNITS:
+			continue
+		_factory_conveyor_cargo.remove_at(index)
+		if not _store_base_resources({resource_id: quantity}):
+			# Defensive rollback: keep the cargo in transit if a future storage rule rejects it.
+			_factory_conveyor_cargo.append(cargo)
+	_sync_factory_conveyor_visuals()
+
+
+func _sync_factory_conveyor_visuals() -> void:
+	if not is_instance_valid(_factory_conveyor_network) or not _factory_conveyor_network.has_method("set_cargo_records"):
+		return
+	var visual_records: Array = []
+	for cargo in _factory_conveyor_cargo:
+		var duration := maxf(float(cargo.get("duration_seconds", FACTORY_CONVEYOR_TRAVEL_SECONDS)), 0.1)
+		var remaining := clampf(float(cargo.get("remaining_seconds", duration)), 0.0, duration)
+		var visual_record: Dictionary = cargo.duplicate(true)
+		visual_record["progress"] = clampf(1.0 - remaining / duration, 0.0, 1.0)
+		visual_records.append(visual_record)
+	_factory_conveyor_network.call("set_cargo_records", visual_records)
+
+
+func _restore_factory_conveyor_cargo(value: Variant, next_id_value: Variant) -> void:
+	_factory_conveyor_cargo.clear()
+	_next_factory_conveyor_cargo_id = clampi(int(next_id_value), 1, 2147483000)
+	if not value is Array:
+		return
+	var seen_ids: Dictionary = {}
+	for entry in value:
+		if _factory_conveyor_cargo.size() >= FACTORY_CONVEYOR_MAX_CARGO:
+			break
+		if not entry is Dictionary:
+			continue
+		var station_id := str(entry.get("station_id", ""))
+		var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+		var resource_id := str(entry.get("resource_id", ""))
+		if recipe.is_empty() or resource_id != str(recipe.get("output", "")):
+			continue
+		var quantity := clampi(int(entry.get("quantity", 0)), 1, 1)
+		var weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0)) * quantity
+		if weight <= 0 or get_base_storage_available_units() < weight:
+			continue
+		var sequence := clampi(int(entry.get("sequence", _next_factory_conveyor_cargo_id)), 1, 2147483000)
+		var cargo_id := "factory_cargo_%d" % sequence
+		if seen_ids.has(cargo_id):
+			continue
+		seen_ids[cargo_id] = true
+		_next_factory_conveyor_cargo_id = maxi(_next_factory_conveyor_cargo_id, sequence + 1)
+		var duration := clampf(float(entry.get("duration_seconds", FACTORY_CONVEYOR_TRAVEL_SECONDS)), 0.5, 30.0)
+		_factory_conveyor_cargo.append({
+			"id": cargo_id,
+			"sequence": sequence,
+			"station_id": station_id,
+			"resource_id": resource_id,
+			"quantity": quantity,
+			"duration_seconds": duration,
+			"remaining_seconds": clampf(float(entry.get("remaining_seconds", duration)), 0.0, duration)
+		})
+	_sync_factory_conveyor_visuals()
 
 
 func _set_automated_station_running(running: bool) -> void:
@@ -2022,9 +2145,10 @@ func get_production_automation_status() -> String:
 		var record: Dictionary = _farm_crop_records.get(plot_id, {})
 		if not record.is_empty() and int(record.get("watered_at_unix", 0)) > 0 and get_farm_crop_remaining_seconds(plot_id) <= 0:
 			ready_crops += 1
-	return "FARM + FACTORY AUTO %s  |  READY CROPS %d  |  MILL JOBS %d  |  FAB JOBS %d  |  STORAGE %d/%dU" % [
+	return "FARM + FACTORY AUTO %s  |  READY CROPS %d  |  MILL JOBS %d  |  FAB JOBS %d  |  STORAGE %d/%dU  |  BELT CARGO %d" % [
 		state_label, ready_crops, get_production_queue_count("grain_mill"),
-		get_production_queue_count("field_fabricator"), get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS
+		get_production_queue_count("field_fabricator"), get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS,
+		get_factory_conveyor_cargo_count()
 	]
 
 
@@ -2045,7 +2169,7 @@ func _update_production_automation(delta: float) -> void:
 	_production_automation_elapsed = fposmod(_production_automation_elapsed, PRODUCTION_AUTOMATION_INTERVAL)
 	# Move finished output to the chest first, freeing machine output capacity.
 	for station_id in PRODUCTION_STATION_IDS:
-		_store_one_production_output(station_id)
+		_dispatch_one_production_output(station_id)
 	# Harvest only when every crop reward fits; then optionally replant using stored seed and live rainwater irrigation.
 	_auto_harvest_one_ready_crop()
 	# Automatically feed both powered stations from Base Storage.
@@ -2659,6 +2783,36 @@ func _add_shelter_box(
 	collision.rotation = part_rotation
 	collision_body.add_child(collision)
 
+
+
+func _create_factory_conveyor_network() -> void:
+	var network := FactoryConveyorNetworkScript.new()
+	network.name = "FactoryConveyorNetwork"
+	var routes := {
+		"grain_mill": [
+			_get_factory_conveyor_waypoint(0.0, -12.5),
+			_get_factory_conveyor_waypoint(3.5, -12.5),
+			_get_factory_conveyor_waypoint(7.2, -10.7),
+			_get_factory_conveyor_waypoint(10.0, -8.7),
+			_get_factory_conveyor_waypoint(12.2, -7.2)
+		],
+		"field_fabricator": [
+			_get_factory_conveyor_waypoint(-5.8, -18.0),
+			_get_factory_conveyor_waypoint(-1.5, -18.0),
+			_get_factory_conveyor_waypoint(3.0, -15.8),
+			_get_factory_conveyor_waypoint(7.0, -12.8),
+			_get_factory_conveyor_waypoint(10.0, -9.7),
+			_get_factory_conveyor_waypoint(12.2, -7.2)
+		]
+	}
+	network.call("configure", routes)
+	add_child(network)
+	_factory_conveyor_network = network
+	_sync_factory_conveyor_visuals()
+
+
+func _get_factory_conveyor_waypoint(x: float, z: float) -> Vector3:
+	return Vector3(x, get_height(x, z) + 0.46, z)
 
 
 func _create_production_automation_hub() -> void:
