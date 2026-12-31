@@ -58,9 +58,14 @@ func _run() -> void:
 	_check(int(world.call("get_base_storage_count", "wheat_seed")) == 0, "Automatic replant uses one stored Wheat Seed")
 	_check(int(world.call("get_rainwater_units")) == 1, "Automatic replant uses the existing rainwater irrigation supply")
 	_check(int(world.call("get_base_storage_count", "plant_scraps")) == 1, "Farm automation stores the harvest plant scraps")
-	_check(int(world.call("get_base_storage_count", "wheat_food")) == 0, "Harvested Wheat is reserved into the automatic mill queue")
-	_check(int(world.call("get_production_queue_count", "grain_mill")) == 1, "Farm output automatically queues a powered Flour batch")
-	_check(is_equal_approx(float(world.call("get_power_battery_energy")), 80.0), "Queueing automation does not consume power before production starts")
+	_check(int(world.call("get_base_storage_count", "wheat_food")) == 0, "Harvested Wheat leaves Base Storage when its input cargo is dispatched")
+	_check(int(world.call("get_production_queue_count", "grain_mill")) == 0, "Flour job waits until the Wheat cargo reaches the mill")
+	_check(int(world.call("get_factory_conveyor_cargo_count")) == 1, "Two Wheat portions travel as one tracked mill input crate")
+	_check(int(world.call("get_production_input_used_units", "grain_mill")) == 2, "In-transit Wheat occupies the Grain Mill input capacity")
+	_check(int(world.call("get_factory_conveyor_reserved_units")) == 0, "Input cargo does not reserve Base Storage return capacity")
+	_check(is_equal_approx(float(world.call("get_power_battery_energy")), 80.0), "Dispatching ingredients does not consume power before production starts")
+	world.call("_update_factory_conveyors", 3.6)
+	_check(int(world.call("get_production_queue_count", "grain_mill")) == 1, "Mill queues its recipe only after the input belt delivers Wheat")
 
 	world.call("_update_base_power", 6.0)
 	_check(int(world.call("get_production_output_count", "grain_mill")) == 1, "Powered automated mill finishes its queued Flour batch")
@@ -70,7 +75,7 @@ func _run() -> void:
 	_check(int(world.call("get_base_storage_count", "wheat_flour")) == 0, "In-transit Flour is not counted in Base Storage before arrival")
 	_check(int(world.call("get_factory_conveyor_reserved_units")) == 1, "Conveyor cargo reserves the Flour's destination capacity")
 	world.call("_update_factory_conveyors", 1.5)
-	_check(int(conveyor.call("get_active_cargo_visual_count")) == 1, "A moving cargo crate is rendered on the physical belt")
+	_check(int(conveyor.call("get_active_cargo_visual_count")) == 1, "A moving Flour crate is rendered on the output belt")
 
 	var saved: Dictionary = world.call("get_persistent_state")
 	_check(bool(saved.get("production_automation_enabled", false)), "Automation enabled state is included in the world save")
@@ -118,14 +123,18 @@ func _run() -> void:
 	fabricator_auto.call("_create_factory_conveyor_network")
 	fabricator_auto.call("load_persistent_state", {
 		"base_power_battery_energy": 50.0,
-		"base_storage_inventory": {"iron_ore": 6, "quartz": 6},
+		"base_storage_inventory": {"iron_ore": 2, "quartz": 2},
 		"production_automation_enabled": true
 	})
 	_check(bool(fabricator_auto.call("is_production_station_running", "field_fabricator")), "Automation starts the Field Fabricator from a saved state")
 	fabricator_auto.call("_update_production_automation", 2.5)
-	_check(int(fabricator_auto.call("get_production_queue_count", "field_fabricator")) == 1, "Automation queues fabrication directly from Base Storage")
-	_check(int(fabricator_auto.call("get_base_storage_count", "iron_ore")) == 4, "Automatic fabricator reserves Iron Ore from Base Storage")
-	_check(int(fabricator_auto.call("get_base_storage_count", "quartz")) == 4, "Automatic fabricator reserves Quartz from Base Storage")
+	_check(int(fabricator_auto.call("get_production_queue_count", "field_fabricator")) == 0, "Fabricator waits for both raw material belts to arrive")
+	_check(int(fabricator_auto.call("get_factory_conveyor_cargo_count")) == 2, "Iron Ore and Quartz travel on separate input cargo crates")
+	_check(int(fabricator_auto.call("get_base_storage_count", "iron_ore")) == 0, "Iron Ore is transferred out of Base Storage at dispatch")
+	_check(int(fabricator_auto.call("get_base_storage_count", "quartz")) == 0, "Quartz is transferred out of Base Storage at dispatch")
+	_check(int(fabricator_auto.call("get_production_input_used_units", "field_fabricator")) == 8, "Both in-transit fabricator ingredients reserve input capacity")
+	fabricator_auto.call("_update_factory_conveyors", 3.6)
+	_check(int(fabricator_auto.call("get_production_queue_count", "field_fabricator")) == 1, "Fabricator queues only after iron and quartz reach its input buffer")
 	fabricator_auto.call("_update_base_power", 8.0)
 	_check(int(fabricator_auto.call("get_production_output_count", "field_fabricator")) == 1, "Automated Field Fabricator completes its power-gated job")
 	fabricator_auto.call("_update_production_automation", 2.5)
@@ -162,6 +171,54 @@ func _run() -> void:
 	_check(not bool(blocked_output.call("_dispatch_one_production_output", "grain_mill")), "Full storage prevents output from leaving the machine")
 	_check(int(blocked_output.call("get_production_output_count", "grain_mill")) == 1, "Blocked output remains safely in the machine buffer")
 	_check(int(blocked_output.call("get_factory_conveyor_cargo_count")) == 0, "Blocked output creates no phantom cargo")
+
+
+	var sorter_world = WorldBuilderScript.new()
+	root.add_child(sorter_world)
+	sorter_world.call("_configure_noise")
+	sorter_world.call("load_persistent_state", {
+		"base_storage_inventory": {"wheat_food": 2, "iron_ore": 2, "quartz": 2},
+		"production_automation_enabled": true,
+		"factory_sort_mode": "field_fabricator_priority"
+	})
+	sorter_world.call("_create_factory_conveyor_network")
+	var sorter = sorter_world.get_node_or_null("FactoryConveyorSorter")
+	_check(is_instance_valid(sorter), "A physical interactable factory sorter is placed at the conveyor junction")
+	_check(str(sorter_world.call("get_factory_sort_mode_label")) == "FABRICATOR PRIORITY", "Saved sorter mode restores the Fabricator Priority profile")
+	sorter_world.call("_update_production_automation", 2.5)
+	var sorter_cargo: Array = sorter_world.call("get_persistent_state").get("factory_conveyor_cargo", [])
+	_check(sorter_cargo.size() == 2, "Fabricator priority dispatches both ingredients as one batch")
+	_check(str(sorter_cargo[0].get("station_id", "")) == "field_fabricator", "Sorter sends the priority recipe onto its assigned station route first")
+	_check(str(sorter_cargo[0].get("direction", "")) == "input", "Raw materials use the inward conveyor lane")
+	_check(int(sorter_world.call("get_factory_conveyor_reserved_units")) == 0, "Input sorter cargo leaves Base Storage capacity available")
+	var sorter_saved: Dictionary = sorter_world.call("get_persistent_state")
+	var sorter_restored = WorldBuilderScript.new()
+	root.add_child(sorter_restored)
+	sorter_restored.call("_configure_noise")
+	sorter_restored.call("load_persistent_state", sorter_saved)
+	_check(str(sorter_restored.call("get_factory_sort_mode_label")) == "FABRICATOR PRIORITY", "Factory sorting preference survives world save and restore")
+	sorter.call("interact", null)
+	_check(str(sorter_world.call("get_factory_sort_mode_label")) == "BALANCED", "Sorter interaction cycles from priority routing to Balanced mode")
+	sorter.call("interact", null)
+	_check(str(sorter_world.call("get_factory_sort_mode_label")) == "GRAIN MILL PRIORITY", "Sorter interaction exposes Grain Mill Priority mode")
+
+	var input_full = WorldBuilderScript.new()
+	root.add_child(input_full)
+	input_full.call("_configure_noise")
+	input_full.call("load_persistent_state", {
+		"base_storage_inventory": {"iron_ore": 2, "quartz": 2},
+		"production_stations": {
+			"field_fabricator": {
+				"jobs": ["precision_component", "precision_component", "precision_component"],
+				"running": true
+			}
+		},
+		"production_automation_enabled": true
+	})
+	input_full.call("_update_production_automation", 2.5)
+	_check(int(input_full.call("get_factory_conveyor_cargo_count")) == 0, "Full machine input capacity blocks additional raw material shipments")
+	_check(int(input_full.call("get_base_storage_count", "iron_ore")) == 2, "Blocked input shipment preserves stored Iron Ore")
+	_check(int(input_full.call("get_base_storage_count", "quartz")) == 2, "Blocked input shipment preserves stored Quartz")
 
 	var invalid = WorldBuilderScript.new()
 	root.add_child(invalid)

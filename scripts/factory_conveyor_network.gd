@@ -1,6 +1,7 @@
 extends Node3D
 
 const BELT_WIDTH := 0.94
+const LANE_OFFSET := 0.62
 
 var _route_paths: Dictionary = {}
 var _cargo_visuals: Dictionary = {}
@@ -31,13 +32,19 @@ func set_cargo_records(records: Array) -> void:
 		var station_id := str(entry.get("station_id", ""))
 		if cargo_id.is_empty() or not _route_paths.has(station_id):
 			continue
+		var direction := str(entry.get("direction", "output"))
+		if direction not in ["input", "output"]:
+			continue
 		seen_ids[cargo_id] = true
 		var visual: Node3D = _cargo_visuals.get(cargo_id)
 		if not is_instance_valid(visual):
 			visual = _create_cargo_visual(cargo_id, str(entry.get("resource_id", "")))
 			_cargo_visuals[cargo_id] = visual
 			add_child(visual)
-		var path: Array = _route_paths[station_id]
+		var lane_sign := 1.0 if direction == "input" else -1.0
+		var path := _offset_path(_route_paths[station_id], lane_sign * LANE_OFFSET)
+		if direction == "input":
+			path.reverse()
 		var progress := clampf(float(entry.get("progress", 0.0)), 0.0, 1.0)
 		visual.position = _sample_path(path, progress) + Vector3.UP * 0.30
 		visual.rotation.y = _sample_path_heading(path, progress)
@@ -55,12 +62,21 @@ func _build_routes() -> void:
 		var path: Array = _route_paths[route_id]
 		if path.size() < 2:
 			continue
-		_build_route(str(route_id), path)
+		_build_route(str(route_id), _offset_path(path, -LANE_OFFSET), "output")
+		_build_route(str(route_id), _offset_path(path, LANE_OFFSET), "input")
 
 
-func _build_route(route_id: String, path: Array) -> void:
+func _offset_path(path: Array, x_offset: float) -> Array:
+	var shifted: Array = []
+	for point in path:
+		var waypoint: Vector3 = point
+		shifted.append(waypoint + Vector3(x_offset, 0.0, 0.0))
+	return shifted
+
+
+func _build_route(route_id: String, path: Array, direction: String) -> void:
 	var root := Node3D.new()
-	root.name = "Conveyor_%s" % route_id
+	root.name = "Conveyor_%s_%s" % [route_id, direction]
 	add_child(root)
 
 	var deck_material := StandardMaterial3D.new()
@@ -108,12 +124,17 @@ func _build_route(route_id: String, path: Array) -> void:
 			segment.add_child(roller)
 
 	var title := Label3D.new()
-	title.text = "GRAIN MILL  →  BASE STORAGE" if route_id == "grain_mill" else "FIELD FABRICATOR  →  BASE STORAGE"
-	title.font_size = 19
+	var station_label := "GRAIN MILL" if route_id == "grain_mill" else "FIELD FABRICATOR"
+	if direction == "input":
+		title.text = "BASE STORAGE  →  %s" % station_label
+		title.position = path[path.size() - 1] + Vector3.UP * 1.10
+	else:
+		title.text = "%s  →  BASE STORAGE" % station_label
+		title.position = path[0] + Vector3.UP * 1.10
+	title.font_size = 17
 	title.pixel_size = 0.005
 	title.modulate = Color(0.94, 0.90, 0.76)
 	title.no_depth_test = true
-	title.position = path[0] + Vector3.UP * 1.10
 	add_child(title)
 
 
@@ -127,6 +148,9 @@ func _create_cargo_visual(cargo_id: String, resource_id: String) -> Node3D:
 	if resource_id == "precision_component":
 		crate_material.albedo_color = Color(0.16, 0.54, 0.57)
 		crate_material.metallic = 0.62
+	elif resource_id in ["iron_ore", "quartz"]:
+		crate_material.albedo_color = Color(0.43, 0.48, 0.50)
+		crate_material.metallic = 0.36
 	else:
 		crate_material.albedo_color = Color(0.73, 0.56, 0.25)
 	var crate := MeshInstance3D.new()
@@ -135,8 +159,15 @@ func _create_cargo_visual(cargo_id: String, resource_id: String) -> Node3D:
 	crate.material_override = crate_material
 	cargo_root.add_child(crate)
 
+	var labels := {
+		"wheat_food": "WHEAT",
+		"iron_ore": "IRON",
+		"quartz": "QUARTZ",
+		"wheat_flour": "FLOUR",
+		"precision_component": "COMP"
+	}
 	var label := Label3D.new()
-	label.text = "COMP" if resource_id == "precision_component" else "FLOUR"
+	label.text = str(labels.get(resource_id, "CARGO"))
 	label.font_size = 12
 	label.pixel_size = 0.003
 	label.modulate = Color(0.98, 0.96, 0.86)

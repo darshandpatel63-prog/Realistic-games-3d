@@ -31,10 +31,13 @@ const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
 const ProductionControlSwitchScript = preload("res://scripts/production_control_switch.gd")
 const ProductionAutomationHubScript = preload("res://scripts/production_automation_hub.gd")
 const FactoryConveyorNetworkScript = preload("res://scripts/factory_conveyor_network.gd")
+const FactoryConveyorSorterScript = preload("res://scripts/factory_conveyor_sorter.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
-const FACTORY_CONVEYOR_MAX_CARGO := 8
+const FACTORY_CONVEYOR_MAX_CARGO := 16
 const FACTORY_CONVEYOR_TRAVEL_SECONDS := 4.5
+const FACTORY_INPUT_CONVEYOR_TRAVEL_SECONDS := 3.5
+const FACTORY_SORT_MODES := ["balanced", "grain_mill_priority", "field_fabricator_priority"]
 const BASE_STORAGE_RESOURCE_ORDER := [
 	"iron_ore", "quartz", "lumen_crystal", "precision_component", "food_ration", "wild_food",
 	"raw_fish", "cooked_fish", "clean_water", "crop_seed", "wheat_seed",
@@ -202,9 +205,11 @@ var _production_automation_elapsed := 0.0
 var _factory_conveyor_cargo: Array[Dictionary] = []
 var _next_factory_conveyor_cargo_id := 1
 var _factory_conveyor_network: Node3D
+var _factory_sort_mode := "balanced"
+var _factory_sort_next_station := "grain_mill"
 var _production_station_state: Dictionary = {
-	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
-	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
+	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}},
+	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}}
 }
 
 func _process(delta: float) -> void:
@@ -1147,6 +1152,8 @@ func get_persistent_state() -> Dictionary:
 		"production_automation_enabled": _production_automation_enabled,
 		"factory_conveyor_cargo": _factory_conveyor_cargo.duplicate(true),
 		"factory_conveyor_next_id": _next_factory_conveyor_cargo_id,
+		"factory_sort_mode": _factory_sort_mode,
+		"factory_sort_next_station": _factory_sort_next_station,
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1184,6 +1191,12 @@ func load_persistent_state(state: Dictionary) -> bool:
 	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
 	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
 	_restore_production_persistent_state(state.get("production_stations", {}))
+	_factory_sort_mode = str(state.get("factory_sort_mode", "balanced"))
+	if not FACTORY_SORT_MODES.has(_factory_sort_mode):
+		_factory_sort_mode = "balanced"
+	_factory_sort_next_station = str(state.get("factory_sort_next_station", "grain_mill"))
+	if _factory_sort_next_station not in PRODUCTION_STATION_IDS:
+		_factory_sort_next_station = "grain_mill"
 	_restore_factory_conveyor_cargo(state.get("factory_conveyor_cargo", []), state.get("factory_conveyor_next_id", 1))
 	_production_automation_enabled = bool(state.get("production_automation_enabled", false))
 	_production_automation_elapsed = 0.0
@@ -1382,6 +1395,8 @@ func get_base_storage_used_units() -> int:
 func get_factory_conveyor_reserved_units() -> int:
 	var reserved := 0
 	for cargo in _factory_conveyor_cargo:
+		if str(cargo.get("direction", "output")) != "output":
+			continue
 		var resource_id := str(cargo.get("resource_id", ""))
 		var quantity := maxi(int(cargo.get("quantity", 0)), 0)
 		reserved += quantity * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0))
@@ -1624,6 +1639,15 @@ func get_production_input_used_units(station_id: String) -> int:
 			continue
 		for resource_kind in input_costs:
 			used_units += int(input_costs[resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
+	var input_buffer: Dictionary = state.get("input_buffer", {})
+	for resource_kind in input_costs:
+		var resource_id := str(resource_kind)
+		used_units += maxi(int(input_buffer.get(resource_id, 0)), 0) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 1))
+	for cargo in _factory_conveyor_cargo:
+		if str(cargo.get("direction", "output")) != "input" or str(cargo.get("station_id", "")) != station_id:
+			continue
+		var cargo_resource := str(cargo.get("resource_id", ""))
+		used_units += maxi(int(cargo.get("quantity", 0)), 0) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(cargo_resource, 0))
 	return used_units
 
 
@@ -1673,6 +1697,8 @@ func get_production_station_status(station_id: String) -> String:
 			note = "PROCESSING"
 		else:
 			note = "PAUSED"
+	elif int(state.get("pending_input_jobs", 0)) > 0:
+		note = "INPUT BELT DELIVERING"
 	elif get_production_output_count(station_id) > 0:
 		note = "OUTPUT READY"
 	return "%s  |  JOBS %d/%d  |  INPUT %d/%dU  |  OUTPUT %d/%dU  |  %s" % [
@@ -1715,7 +1741,7 @@ func queue_production_job(actor: Node, station_id: String) -> bool:
 		_notify_power_actor(actor, "PRODUCTION QUEUE NEEDS A VALID RESOURCE PACK")
 		return false
 	var jobs: Array = state.get("jobs", [])
-	if jobs.size() >= PRODUCTION_JOB_LIMIT:
+	if jobs.size() + int(state.get("pending_input_jobs", 0)) >= PRODUCTION_JOB_LIMIT:
 		_notify_power_actor(actor, "PRODUCTION QUEUE FULL  /  WAIT OR COLLECT OUTPUT")
 		return false
 	var input_costs: Dictionary = recipe.get("inputs", {})
@@ -1844,8 +1870,8 @@ func _update_production_queues(delta: float) -> void:
 
 func _restore_production_persistent_state(value: Variant) -> void:
 	_production_station_state = {
-		"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
-		"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
+		"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}},
+		"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}}
 	}
 	if not value is Dictionary:
 		return
@@ -1854,21 +1880,33 @@ func _restore_production_persistent_state(value: Variant) -> void:
 		var saved_state = value.get(station_id, {})
 		if not saved_state is Dictionary:
 			continue
+		var input_costs: Dictionary = recipe.get("inputs", {})
 		var restored_jobs: Array = []
 		var saved_jobs = saved_state.get("jobs", [])
+		var job_input_units := 0
+		for resource_kind in input_costs:
+			job_input_units += int(input_costs[resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
 		if saved_jobs is Array:
 			for job_id in saved_jobs:
 				if restored_jobs.size() >= PRODUCTION_JOB_LIMIT:
 					break
 				if str(job_id) != str(recipe.get("recipe_id", "")):
 					continue
-				var job_input_units := 0
-				for resource_kind in recipe.get("inputs", {}):
-					job_input_units += int(recipe["inputs"][resource_kind]) * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(str(resource_kind), 1))
-				var already_used := restored_jobs.size() * job_input_units
-				if already_used + job_input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
+				if (restored_jobs.size() + 1) * job_input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
 					break
 				restored_jobs.append(str(recipe.get("recipe_id", "")))
+		var input_buffer: Dictionary = {}
+		var saved_input_buffer = saved_state.get("input_buffer", {})
+		var input_units_remaining := maxi(PRODUCTION_INPUT_CAPACITY_UNITS - restored_jobs.size() * job_input_units, 0)
+		if saved_input_buffer is Dictionary:
+			for resource_kind in input_costs:
+				var resource_id := str(resource_kind)
+				var resource_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 1))
+				var wanted := clampi(int(saved_input_buffer.get(resource_id, 0)), 0, 1000000)
+				var accepted := mini(wanted, floori(float(input_units_remaining) / float(resource_weight)))
+				if accepted > 0:
+					input_buffer[resource_id] = accepted
+					input_units_remaining -= accepted * resource_weight
 		var output_resource := str(recipe.get("output", ""))
 		var output_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 1))
 		var saved_output = saved_state.get("output_buffer", {})
@@ -1880,6 +1918,8 @@ func _restore_production_persistent_state(value: Variant) -> void:
 			"jobs": restored_jobs,
 			"progress_seconds": clampf(float(saved_state.get("progress_seconds", 0.0)), 0.0, duration),
 			"power_paid": bool(saved_state.get("power_paid", false)) if not restored_jobs.is_empty() else false,
+			"input_buffer": input_buffer,
+			"pending_input_jobs": clampi(int(saved_state.get("pending_input_jobs", 0)), 0, PRODUCTION_JOB_LIMIT - restored_jobs.size()),
 			"output_buffer": {output_resource: accepted_output} if accepted_output > 0 else {}
 		}
 		if restored_jobs.is_empty():
@@ -1986,22 +2026,45 @@ func _try_auto_replant_crop(plot_id: String, crop_type: String, seed_resource: S
 func _queue_production_job_from_base_storage(station_id: String) -> bool:
 	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
 	var state: Dictionary = _production_station_state.get(station_id, {})
-	if recipe.is_empty() or state.is_empty():
+	if recipe.is_empty() or state.is_empty() or not bool(state.get("running", false)):
 		return false
 	var jobs: Array = state.get("jobs", [])
-	if jobs.size() >= PRODUCTION_JOB_LIMIT:
+	var pending_jobs := int(state.get("pending_input_jobs", 0))
+	if jobs.size() + pending_jobs >= PRODUCTION_JOB_LIMIT:
 		return false
 	var input_costs: Dictionary = recipe.get("inputs", {})
 	var input_units := 0
+	var cargo_needed := input_costs.size()
 	for resource_kind in input_costs:
 		var resource_id := str(resource_kind)
 		var required := int(input_costs[resource_kind])
 		input_units += required * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 1))
 		if get_base_storage_count(resource_id) < required:
 			return false
+	if input_costs.is_empty() or _factory_conveyor_cargo.size() + cargo_needed > FACTORY_CONVEYOR_MAX_CARGO:
+		return false
 	if get_production_input_used_units(station_id) + input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
 		return false
-	# All ingredients are checked before the first Base Storage stack is decremented.
+
+	# Reserve one complete recipe batch and validate all materials before removing any.
+	var batch_sequence := _next_factory_conveyor_cargo_id
+	var batch_id := "factory_batch_%d" % batch_sequence
+	var new_cargo: Array[Dictionary] = []
+	for resource_kind in input_costs:
+		var resource_id := str(resource_kind)
+		var quantity := int(input_costs[resource_kind])
+		new_cargo.append({
+			"id": "factory_cargo_%d" % _next_factory_conveyor_cargo_id,
+			"sequence": _next_factory_conveyor_cargo_id,
+			"batch_id": batch_id,
+			"station_id": station_id,
+			"direction": "input",
+			"resource_id": resource_id,
+			"quantity": quantity,
+			"duration_seconds": FACTORY_INPUT_CONVEYOR_TRAVEL_SECONDS,
+			"remaining_seconds": FACTORY_INPUT_CONVEYOR_TRAVEL_SECONDS
+		})
+		_next_factory_conveyor_cargo_id += 1
 	for resource_kind in input_costs:
 		var resource_id := str(resource_kind)
 		var remaining := get_base_storage_count(resource_id) - int(input_costs[resource_kind])
@@ -2009,9 +2072,12 @@ func _queue_production_job_from_base_storage(station_id: String) -> bool:
 			_base_storage_inventory[resource_id] = remaining
 		else:
 			_base_storage_inventory.erase(resource_id)
-	jobs.append(str(recipe.get("recipe_id", "")))
-	state["jobs"] = jobs
+			# The ingredient now belongs to the in-transit cargo record.
+	for cargo in new_cargo:
+		_factory_conveyor_cargo.append(cargo)
+	state["pending_input_jobs"] = pending_jobs + 1
 	_production_station_state[station_id] = state
+	_sync_factory_conveyor_visuals()
 	return true
 
 
@@ -2036,6 +2102,7 @@ func _dispatch_one_production_output(station_id: String) -> bool:
 		"id": "factory_cargo_%d" % cargo_sequence,
 		"sequence": cargo_sequence,
 		"station_id": station_id,
+		"direction": "output",
 		"resource_id": output_resource,
 		"quantity": 1,
 		"duration_seconds": FACTORY_CONVEYOR_TRAVEL_SECONDS,
@@ -2064,18 +2131,80 @@ func _update_factory_conveyors(delta: float) -> void:
 		var cargo: Dictionary = _factory_conveyor_cargo[index]
 		if float(cargo.get("remaining_seconds", 0.0)) > 0.0:
 			continue
+		var direction := str(cargo.get("direction", "output"))
+		if direction == "input":
+			_factory_conveyor_cargo.remove_at(index)
+			if not _receive_factory_input_cargo(cargo):
+				_factory_conveyor_cargo.append(cargo)
+			continue
+		if direction != "output":
+			continue
 		var resource_id := str(cargo.get("resource_id", ""))
 		var quantity := clampi(int(cargo.get("quantity", 0)), 1, 1)
 		var resource_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0)) * quantity
-		# The cargo itself reserved this capacity, so delivery cannot overfill the chest.
+		# Output cargo reserved this storage space at dispatch; retain it if delivery is rejected.
 		if resource_weight <= 0 or get_base_storage_used_units() + get_factory_conveyor_reserved_units() > BASE_STORAGE_CAPACITY_UNITS:
 			continue
 		_factory_conveyor_cargo.remove_at(index)
 		if not _store_base_resources({resource_id: quantity}):
-			# Defensive rollback: keep the cargo in transit if a future storage rule rejects it.
 			_factory_conveyor_cargo.append(cargo)
 	_sync_factory_conveyor_visuals()
 
+
+func _receive_factory_input_cargo(cargo: Dictionary) -> bool:
+	var station_id := str(cargo.get("station_id", ""))
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	var resource_id := str(cargo.get("resource_id", ""))
+	var input_costs: Dictionary = recipe.get("inputs", {})
+	var quantity := clampi(int(cargo.get("quantity", 0)), 1, 8)
+	if recipe.is_empty() or state.is_empty() or not input_costs.has(resource_id) or quantity <= 0:
+		return false
+	var resource_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0)) * quantity
+	if resource_weight <= 0 or get_production_input_used_units(station_id) + resource_weight > PRODUCTION_INPUT_CAPACITY_UNITS:
+		return false
+	var input_buffer: Dictionary = state.get("input_buffer", {})
+	input_buffer[resource_id] = int(input_buffer.get(resource_id, 0)) + quantity
+	state["input_buffer"] = input_buffer
+	_production_station_state[station_id] = state
+	_assemble_ready_factory_input_jobs(station_id)
+	return true
+
+
+func _assemble_ready_factory_input_jobs(station_id: String) -> int:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty() or state.is_empty():
+		return 0
+	var jobs: Array = state.get("jobs", [])
+	var pending_jobs := int(state.get("pending_input_jobs", 0))
+	var input_costs: Dictionary = recipe.get("inputs", {})
+	var input_buffer: Dictionary = state.get("input_buffer", {})
+	var assembled := 0
+	while pending_jobs > 0 and jobs.size() < PRODUCTION_JOB_LIMIT:
+		var ready := true
+		for resource_kind in input_costs:
+			var resource_id := str(resource_kind)
+			if int(input_buffer.get(resource_id, 0)) < int(input_costs[resource_kind]):
+				ready = false
+				break
+		if not ready:
+			break
+		for resource_kind in input_costs:
+			var resource_id := str(resource_kind)
+			var remaining := int(input_buffer.get(resource_id, 0)) - int(input_costs[resource_kind])
+			if remaining > 0:
+				input_buffer[resource_id] = remaining
+			else:
+				input_buffer.erase(resource_id)
+		jobs.append(str(recipe.get("recipe_id", "")))
+		pending_jobs -= 1
+		assembled += 1
+	state["jobs"] = jobs
+	state["input_buffer"] = input_buffer
+	state["pending_input_jobs"] = pending_jobs
+	_production_station_state[station_id] = state
+	return assembled
 
 func _sync_factory_conveyor_visuals() -> void:
 	if not is_instance_valid(_factory_conveyor_network) or not _factory_conveyor_network.has_method("set_cargo_records"):
@@ -2096,6 +2225,7 @@ func _restore_factory_conveyor_cargo(value: Variant, next_id_value: Variant) -> 
 	if not value is Array:
 		return
 	var seen_ids: Dictionary = {}
+	var input_batches: Dictionary = {}
 	for entry in value:
 		if _factory_conveyor_cargo.size() >= FACTORY_CONVEYOR_MAX_CARGO:
 			break
@@ -2104,11 +2234,22 @@ func _restore_factory_conveyor_cargo(value: Variant, next_id_value: Variant) -> 
 		var station_id := str(entry.get("station_id", ""))
 		var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
 		var resource_id := str(entry.get("resource_id", ""))
-		if recipe.is_empty() or resource_id != str(recipe.get("output", "")):
+		var direction := str(entry.get("direction", "output"))
+		if recipe.is_empty():
 			continue
-		var quantity := clampi(int(entry.get("quantity", 0)), 1, 1)
+		if direction == "output" and resource_id != str(recipe.get("output", "")):
+			continue
+		if direction == "input" and not recipe.get("inputs", {}).has(resource_id):
+			continue
+		if direction not in ["input", "output"]:
+			continue
+		var quantity := clampi(int(entry.get("quantity", 0)), 1, 8 if direction == "input" else 1)
 		var weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 0)) * quantity
-		if weight <= 0 or get_base_storage_available_units() < weight:
+		if weight <= 0:
+			continue
+		if direction == "output" and get_base_storage_available_units() < weight:
+			continue
+		if direction == "input" and get_production_input_used_units(station_id) + weight > PRODUCTION_INPUT_CAPACITY_UNITS:
 			continue
 		var sequence := clampi(int(entry.get("sequence", _next_factory_conveyor_cargo_id)), 1, 2147483000)
 		var cargo_id := "factory_cargo_%d" % sequence
@@ -2117,17 +2258,34 @@ func _restore_factory_conveyor_cargo(value: Variant, next_id_value: Variant) -> 
 		seen_ids[cargo_id] = true
 		_next_factory_conveyor_cargo_id = maxi(_next_factory_conveyor_cargo_id, sequence + 1)
 		var duration := clampf(float(entry.get("duration_seconds", FACTORY_CONVEYOR_TRAVEL_SECONDS)), 0.5, 30.0)
-		_factory_conveyor_cargo.append({
+		var cargo_record := {
 			"id": cargo_id,
 			"sequence": sequence,
 			"station_id": station_id,
+			"direction": direction,
 			"resource_id": resource_id,
 			"quantity": quantity,
 			"duration_seconds": duration,
 			"remaining_seconds": clampf(float(entry.get("remaining_seconds", duration)), 0.0, duration)
-		})
+		}
+		if direction == "input":
+			var batch_id := str(entry.get("batch_id", ""))
+			if batch_id.is_empty():
+				continue
+			cargo_record["batch_id"] = batch_id
+			var station_batches: Dictionary = input_batches.get(station_id, {})
+			station_batches[batch_id] = true
+			input_batches[station_id] = station_batches
+		_factory_conveyor_cargo.append(cargo_record)
+	for station_id in PRODUCTION_STATION_IDS:
+		var state: Dictionary = _production_station_state.get(station_id, {})
+		if state.is_empty():
+			continue
+		var station_batches: Dictionary = input_batches.get(station_id, {})
+		var jobs: Array = state.get("jobs", [])
+		state["pending_input_jobs"] = mini(station_batches.size(), maxi(PRODUCTION_JOB_LIMIT - jobs.size(), 0))
+		_production_station_state[station_id] = state
 	_sync_factory_conveyor_visuals()
-
 
 func _set_automated_station_running(running: bool) -> void:
 	for station_id in PRODUCTION_STATION_IDS:
@@ -2138,6 +2296,42 @@ func _set_automated_station_running(running: bool) -> void:
 		_production_station_state[station_id] = state
 
 
+func get_factory_sort_mode_label() -> String:
+	match _factory_sort_mode:
+		"grain_mill_priority":
+			return "GRAIN MILL PRIORITY"
+		"field_fabricator_priority":
+			return "FABRICATOR PRIORITY"
+		_:
+			return "BALANCED"
+
+
+func cycle_factory_sort_mode(actor: Node = null) -> String:
+	var current_index := FACTORY_SORT_MODES.find(_factory_sort_mode)
+	_factory_sort_mode = str(FACTORY_SORT_MODES[posmod(current_index + 1, FACTORY_SORT_MODES.size())])
+	_notify_power_actor(actor, "FACTORY SORTER  /  " + get_factory_sort_mode_label())
+	return _factory_sort_mode
+
+
+func _dispatch_automation_inputs() -> void:
+	var station_order: Array[String] = []
+	if _factory_sort_mode == "grain_mill_priority":
+		station_order.append("grain_mill")
+		station_order.append("field_fabricator")
+	elif _factory_sort_mode == "field_fabricator_priority":
+		station_order.append("field_fabricator")
+		station_order.append("grain_mill")
+	else:
+		station_order.append(_factory_sort_next_station)
+		var other_station := "field_fabricator" if _factory_sort_next_station == "grain_mill" else "grain_mill"
+		station_order.append(other_station)
+	for station_id in station_order:
+		if _queue_production_job_from_base_storage(station_id):
+			if _factory_sort_mode == "balanced":
+				_factory_sort_next_station = "field_fabricator" if station_id == "grain_mill" else "grain_mill"
+			return
+
+
 func get_production_automation_status() -> String:
 	var state_label := "ON" if _production_automation_enabled else "OFF"
 	var ready_crops := 0
@@ -2145,10 +2339,10 @@ func get_production_automation_status() -> String:
 		var record: Dictionary = _farm_crop_records.get(plot_id, {})
 		if not record.is_empty() and int(record.get("watered_at_unix", 0)) > 0 and get_farm_crop_remaining_seconds(plot_id) <= 0:
 			ready_crops += 1
-	return "FARM + FACTORY AUTO %s  |  READY CROPS %d  |  MILL JOBS %d  |  FAB JOBS %d  |  STORAGE %d/%dU  |  BELT CARGO %d" % [
+	return "FARM + FACTORY AUTO %s  |  READY CROPS %d  |  MILL JOBS %d  |  FAB JOBS %d  |  STORAGE %d/%dU  |  BELT %d  |  SORT %s" % [
 		state_label, ready_crops, get_production_queue_count("grain_mill"),
 		get_production_queue_count("field_fabricator"), get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS,
-		get_factory_conveyor_cargo_count()
+		get_factory_conveyor_cargo_count(), get_factory_sort_mode_label()
 	]
 
 
@@ -2172,9 +2366,8 @@ func _update_production_automation(delta: float) -> void:
 		_dispatch_one_production_output(station_id)
 	# Harvest only when every crop reward fits; then optionally replant using stored seed and live rainwater irrigation.
 	_auto_harvest_one_ready_crop()
-	# Automatically feed both powered stations from Base Storage.
-	for station_id in PRODUCTION_STATION_IDS:
-		_queue_production_job_from_base_storage(station_id)
+	# The sorter selects the next station and feeds it through the input belts.
+	_dispatch_automation_inputs()
 
 
 func set_power_priority_mode(mode: String, actor: Node = null) -> bool:
@@ -2809,10 +3002,21 @@ func _create_factory_conveyor_network() -> void:
 	add_child(network)
 	_factory_conveyor_network = network
 	_sync_factory_conveyor_visuals()
+	_create_factory_conveyor_sorter()
 
 
 func _get_factory_conveyor_waypoint(x: float, z: float) -> Vector3:
 	return Vector3(x, get_height(x, z) + 0.46, z)
+
+
+func _create_factory_conveyor_sorter() -> void:
+	if get_node_or_null("FactoryConveyorSorter") != null:
+		return
+	var sorter := FactoryConveyorSorterScript.new()
+	sorter.name = "FactoryConveyorSorter"
+	sorter.position = Vector3(7.0, get_height(7.0, -9.5), -9.5)
+	sorter.call("configure", self)
+	add_child(sorter)
 
 
 func _create_production_automation_hub() -> void:

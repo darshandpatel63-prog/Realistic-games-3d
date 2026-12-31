@@ -179,3 +179,13 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs
 - Destination capacity is reserved while cargo is in transit. Manual deposits and farm automation see the reserved capacity, so they cannot overfill the chest; when capacity is unavailable, output stays in the machine buffer.
 - Conveyor cargo sequence, route, item, and remaining travel time are saved and restored. Older saves default to no in-transit cargo.
 - Source smoke coverage extends the automated production test with moving visuals, mid-route save/load, capacity reservation, successful arrival, and full-storage protection. Godot 4.8 runtime and Android validation remain pending.
+
+
+## Factory Input Conveyors and Automatic Sorter — Phase 2
+
+- Each powered production machine now has a dedicated inward lane from Base Storage as well as its existing outward output lane. The twin lanes share a terrain-following route but carry cargo in opposite directions.
+- Farm + Factory Automation dispatches complete ingredient batches into individually tracked input cargo records. Wheat arrives at the Grain Mill; Iron Ore and Quartz arrive at the Field Fabricator. A recipe is queued only after all of its required ingredients have reached that station's input buffer.
+- Dispatch validates every ingredient, machine input capacity, available job slots, and total belt cargo space before removing any stock from Base Storage. A shipment is persisted with its route, direction, resource, batch identity, quantity, and travel time.
+- The Factory Sorter can cycle Balanced, Grain Mill Priority, and Fabricator Priority routing. Balanced mode alternates stations fairly; the selected mode and next balanced station are saved.
+- In-transit and buffered inputs count against the station's 24-unit input capacity. Manual queue requests also respect pending conveyor batches. Output cargo alone reserves Base Storage return capacity.
+- Source smoke coverage now includes input delivery, multi-ingredient fabrication, sorter priority and persistence, input-capacity protection, and the earlier output conveyor tests. Godot 4.8 runtime and Android validation remain pending.

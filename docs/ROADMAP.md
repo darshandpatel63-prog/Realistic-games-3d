@@ -356,5 +356,14 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Extend automated production source smoke coverage for belt visuals, item delivery, no-duplicate behavior, storage reservations, and full-storage protection.
 - [ ] Run conveyor and production smoke tests in Godot 4.8 and validate belt clearance, camera visibility, and touch interactions on Android.
 
+### Factory Input Conveyors and Automatic Sorter — implemented in source; runtime acceptance pending
+- [x] Add inward 3D conveyor lanes from Base Storage to both powered production stations, alongside each station's existing output lane.
+- [x] Transfer Wheat to the Grain Mill and Iron Ore + Quartz to the Field Fabricator as tracked multi-resource input batches.
+- [x] Queue a production recipe only after its complete input batch reaches the station; include in-transit and buffered materials in the 24-unit input capacity.
+- [x] Add a physical interactable sorter with Balanced, Grain Mill Priority, and Fabricator Priority modes; Balanced routing alternates stations.
+- [x] Persist input cargo, pending batch counts, station input buffers, sorter mode, and fair-routing state with legacy-safe defaults.
+- [x] Extend the automated production source smoke test to 72 assertions covering input cargo, delivery, sorting, save/load, and capacity safety.
+- [ ] Run conveyor, automation, production, and storage smoke tests in Godot 4.8; validate belt alignment, sorter access, and Android performance.
+
 ### Planned next
-- [ ] Add Base Storage-to-machine input conveyors, junctions, automatic sorting, and assignable station routing.
+- [ ] Add player-assignable routes, more storage destinations, branching junctions, and smart resource filters for new production stations.
