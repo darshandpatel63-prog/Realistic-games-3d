@@ -27,7 +27,13 @@ var _refresh_timer := 0.0
 
 func setup(world_source: Node3D) -> void:
 	_world_source = world_source
-	_build_chunk(Vector2i.ZERO, near_resolution)
+	# The starting camp crosses the (0, 0) chunk corner. Build every
+	# surrounding terrain tile before the player is released into the world.
+	# This prevents the starter settlement from appearing over the water plane
+	# while neighbouring chunks are still being streamed in.
+	for x in range(-1, 1):
+		for z in range(-1, 1):
+			_build_chunk(Vector2i(x, z), near_resolution)
 	_last_center = Vector2i.ZERO
 
 func set_target(target: Node3D) -> void:
