@@ -800,8 +800,7 @@ func notify_capture_blocked(reason: String) -> void:
 
 
 func _update_capsule_action_label() -> void:
-	if is_instance_valid(_hud) and _hud.has_method("set_capsule_action_label"):
-		_hud.call("set_capsule_action_label", "RELEASE" if has_carried_creature() else "CAPSULE")
+	_update_prompt()
 
 
 func try_capture_or_release() -> void:
@@ -2019,11 +2018,28 @@ func _update_prompt() -> void:
 	if not is_instance_valid(_hud):
 		return
 	var prompt := ""
-	if is_instance_valid(_nearest_interactable):
-		if _nearest_interactable.has_method("get_interaction_label"):
-			prompt = "[E]  " + str(_nearest_interactable.call("get_interaction_label"))
-			if _nearest_interactable.has_method("is_tamed") and bool(_nearest_interactable.call("is_tamed")) and _nearest_interactable.has_method("get_training_label"):
-				prompt += "   |   [T / TRAIN] " + str(_nearest_interactable.call("get_training_label"))
+	var action_label := ""
+	var action_key := ""
+	if has_carried_creature():
+		action_label = "RELEASE"
+		action_key = "capsule"
+		prompt = "FIELD CAPSULE  /  READY TO RELEASE"
+	elif is_instance_valid(_nearest_interactable):
+		if _nearest_interactable.has_method("is_tamed") and bool(_nearest_interactable.call("is_tamed")) and _nearest_interactable.has_method("train_companion"):
+			action_label = "TRAIN"
+			action_key = "training"
+		elif can_carry_creature() and _nearest_interactable.has_method("capture_for_transport"):
+			action_label = "CAPTURE"
+			action_key = "capsule"
 		else:
-			prompt = "[E]  Interact"
+			action_label = "USE"
+			action_key = "interact"
+		if _nearest_interactable.has_method("get_interaction_label"):
+			prompt = "NEARBY  /  " + str(_nearest_interactable.call("get_interaction_label")).to_upper()
+		else:
+			prompt = "NEARBY  /  INTERACT"
+		if action_key == "training" and _nearest_interactable.has_method("get_training_label"):
+			prompt += "  /  " + str(_nearest_interactable.call("get_training_label")).to_upper()
 	_hud.call("set_interaction_prompt", prompt)
+	if _hud.has_method("set_context_action"):
+		_hud.call("set_context_action", action_label, action_key)
