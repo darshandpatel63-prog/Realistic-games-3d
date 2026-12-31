@@ -2871,7 +2871,7 @@ func _create_terrain() -> void:
 			var front_height := get_height(x, z + 1.0)
 			var normal := Vector3(left_height - right_height, 2.4, back_height - front_height).normalized()
 			normals.append(normal)
-			colors.append(_terrain_color(height, normal))
+			colors.append(_terrain_color(height, normal, x, z))
 			uvs.append(Vector2(float(x_index) / float(grid_resolution - 1), float(z_index) / float(grid_resolution - 1)))
 
 	for z_index in range(grid_resolution - 1):
