@@ -44,6 +44,37 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _is_mobile:
 		_layout_controls()
 		queue_redraw()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_reset_virtual_movement()
+
+
+func _exit_tree() -> void:
+	_reset_virtual_movement()
+
+
+func _reset_virtual_movement() -> void:
+	_finger_id = -1
+	_stick = Vector2.ZERO
+	movement_changed.emit(Vector2.ZERO)
+	for action in ["move_forward", "move_back", "move_left", "move_right"]:
+		Input.action_release(action)
+	queue_redraw()
+
+
+func _apply_virtual_movement(movement: Vector2) -> void:
+	# Keep the game's InputMap fed as a fallback as well as emitting the
+	# direct vector. This keeps Android multitouch movement reliable even
+	# when another Control consumes a touch event.
+	for action in ["move_forward", "move_back", "move_left", "move_right"]:
+		Input.action_release(action)
+	if movement.y < -0.08:
+		Input.action_press("move_forward", clampf(-movement.y, 0.0, 1.0))
+	elif movement.y > 0.08:
+		Input.action_press("move_back", clampf(movement.y, 0.0, 1.0))
+	if movement.x < -0.08:
+		Input.action_press("move_left", clampf(-movement.x, 0.0, 1.0))
+	elif movement.x > 0.08:
+		Input.action_press("move_right", clampf(movement.x, 0.0, 1.0))
 
 func _layout_controls() -> void:
 	if not is_instance_valid(_pad):
@@ -227,10 +258,7 @@ func _input(event: InputEvent) -> void:
 				_update_stick(pad_position)
 				get_viewport().set_input_as_handled()
 		elif not event.pressed and event.index == _finger_id:
-			_finger_id = -1
-			_stick = Vector2.ZERO
-			movement_changed.emit(Vector2.ZERO)
-			queue_redraw()
+			_reset_virtual_movement()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and event.index == _finger_id:
 		_update_stick(_screen_to_local(event.position) - _pad.position)
@@ -247,6 +275,7 @@ func _update_stick(pad_local_position: Vector2) -> void:
 	var movement := get_stick_vector(pad_local_position)
 	_stick = movement * JOYSTICK_RADIUS
 	movement_changed.emit(movement)
+	_apply_virtual_movement(movement)
 	queue_redraw()
 
 func _draw() -> void:
