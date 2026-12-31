@@ -100,68 +100,88 @@ func _refresh_streaming(force: bool) -> void:
 		_chunks.erase(coordinate)
 
 func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
 	var origin_x := float(coordinate.x) * chunk_size
 	var origin_z := float(coordinate.y) * chunk_size
-	var step := chunk_size / float(resolution - 1)
-	for z_index in range(resolution):
-		for x_index in range(resolution):
-			var local_x := float(x_index) * step
-			var local_z := float(z_index) * step
-			var world_x := origin_x + local_x
-			var world_z := origin_z + local_z
-			var height := float(_world_source.call("get_height", world_x, world_z))
-			vertices.append(Vector3(local_x, height, local_z))
-			var left := float(_world_source.call("get_height", world_x - 0.8, world_z))
-			var right := float(_world_source.call("get_height", world_x + 0.8, world_z))
-			var back := float(_world_source.call("get_height", world_x, world_z - 0.8))
-			var front := float(_world_source.call("get_height", world_x, world_z + 0.8))
-			var normal := Vector3(left - right, 1.9, back - front).normalized()
-			normals.append(normal)
-			colors.append(_world_source.call("_terrain_color", height, normal, world_x, world_z))
-			uvs.append(Vector2(float(x_index) / float(resolution - 1), float(z_index) / float(resolution - 1)))
-	for z_index in range(resolution - 1):
-		for x_index in range(resolution - 1):
-			var a := z_index * resolution + x_index
-			var b := a + 1
-			var c := a + resolution
-			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.96
-	mesh.surface_set_material(0, material)
+	var base_world_size := float(_world_source.get("world_size")) if _world_source.get("world_size") != null else 0.0
+	var base_half_size := base_world_size * 0.5
+	var covered_by_base_terrain := (
+		base_world_size > 0.0
+		and origin_x >= -base_half_size - 0.001
+		and origin_z >= -base_half_size - 0.001
+		and origin_x + chunk_size <= base_half_size + 0.001
+		and origin_z + chunk_size <= base_half_size + 0.001
+	)
+
 	var chunk := Node3D.new()
 	chunk.name = "TerrainChunk_%d_%d" % [coordinate.x, coordinate.y]
 	chunk.position = Vector3(origin_x, 0.0, origin_z)
-	var visual := MeshInstance3D.new()
-	visual.mesh = mesh
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	chunk.add_child(visual)
-	var faces := PackedVector3Array()
-	for index in indices:
-		faces.append(vertices[index])
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(faces)
-	var body := StaticBody3D.new()
-	body.name = "ChunkCollision"
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	body.add_child(collision)
-	chunk.add_child(body)
+
+	# The initial world already has a complete terrain mesh and collider.
+	# Do not stack duplicate chunk surfaces over it (which caused missing-looking
+	# ground and unreliable movement around the four-way spawn seam). Beyond the
+	# base terrain boundary, streamed chunks build their own mesh and collider.
+	if not covered_by_base_terrain:
+		var vertices := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var colors := PackedColorArray()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		var step := chunk_size / float(resolution - 1)
+		for z_index in range(resolution):
+			for x_index in range(resolution):
+				var local_x := float(x_index) * step
+				var local_z := float(z_index) * step
+				var world_x := origin_x + local_x
+				var world_z := origin_z + local_z
+				var height := float(_world_source.call("get_height", world_x, world_z))
+				vertices.append(Vector3(local_x, height, local_z))
+				var left := float(_world_source.call("get_height", world_x - 0.8, world_z))
+				var right := float(_world_source.call("get_height", world_x + 0.8, world_z))
+				var back := float(_world_source.call("get_height", world_x, world_z - 0.8))
+				var front := float(_world_source.call("get_height", world_x, world_z + 0.8))
+				var normal := Vector3(left - right, 1.9, back - front).normalized()
+				normals.append(normal)
+				colors.append(_world_source.call("_terrain_color", height, normal, world_x, world_z))
+				uvs.append(Vector2(float(x_index) / float(resolution - 1), float(z_index) / float(resolution - 1)))
+
+		for z_index in range(resolution - 1):
+			for x_index in range(resolution - 1):
+				var a := z_index * resolution + x_index
+				var b := a + 1
+				var c := a + resolution
+				var d := c + 1
+				indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 0.96
+		mesh.surface_set_material(0, material)
+		var visual := MeshInstance3D.new()
+		visual.mesh = mesh
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		chunk.add_child(visual)
+
+		var faces := PackedVector3Array()
+		for index in indices:
+			faces.append(vertices[index])
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(faces)
+		var body := StaticBody3D.new()
+		body.name = "ChunkCollision"
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		body.add_child(collision)
+		chunk.add_child(body)
+
 	_create_chunk_nature(chunk, coordinate)
 	_create_chunk_wildlife(chunk, coordinate)
 	_create_chunk_resources(chunk, coordinate)
