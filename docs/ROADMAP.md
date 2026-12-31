@@ -338,5 +338,15 @@ The game is developed as one repository and one coherent project. Each milestone
 - [x] Add source smoke coverage for upgrade costs, rejected upgrades, mixed storage, capacity, save/load, and max tiers.
 - [ ] Run power-upgrade and production smoke tests in Godot 4.8 and validate interaction prompts on Android.
 
+### Automated Farm-to-Factory Chain — implemented in source; runtime acceptance pending
+- [x] Add a code-generated Farm + Factory Automation Hub with one master enable/pause interaction.
+- [x] Automatically harvest mature starter-farm crops into Base Storage with weighted capacity checks for produce, seed, and plant scraps.
+- [x] Automatically replant the same crop when the season, stored seed, irrigation toggle, and rainwater supply allow it.
+- [x] Auto-feed Grain Mill and Field Fabricator queues directly from Base Storage without requiring a player inventory proxy.
+- [x] Auto-route finished Flour and Precision Components back into Base Storage; full storage leaves output safely buffered.
+- [x] Save the automation toggle and restore running/stopped state with legacy-safe defaults.
+- [x] Add source smoke coverage for farm harvest, rainwater replant, automatic milling, output routing, storage-full behavior, and persistence.
+- [ ] Run automated production, queue, farming, and storage smoke tests in Godot 4.8 and validate the new hub on Android.
+
 ### Planned next
-- [ ] Add more station loads and priority weights only as new production recipes become playable.
+- [ ] Add physical conveyor/pipe links, visual material movement, and assignable station routing.

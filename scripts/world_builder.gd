@@ -29,6 +29,7 @@ const PowerDistributionBoardScript = preload("res://scripts/power_distribution_b
 const PowerPrioritySelectorScript = preload("res://scripts/power_priority_selector.gd")
 const PowerFabricatorScript = preload("res://scripts/power_fabricator.gd")
 const ProductionControlSwitchScript = preload("res://scripts/production_control_switch.gd")
+const ProductionAutomationHubScript = preload("res://scripts/production_automation_hub.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
 const BASE_STORAGE_RESOURCE_ORDER := [
@@ -131,6 +132,8 @@ const PRODUCTION_STATION_IDS := ["grain_mill", "field_fabricator"]
 const PRODUCTION_JOB_LIMIT := 5
 const PRODUCTION_INPUT_CAPACITY_UNITS := 24
 const PRODUCTION_OUTPUT_CAPACITY_UNITS := 8
+const PRODUCTION_AUTOMATION_INTERVAL := 2.5
+const STARTER_FARM_PLOT_IDS := ["starter_plot_1", "starter_plot_2", "starter_plot_3"]
 const PRODUCTION_RECIPES := {
 	"grain_mill": {
 		"recipe_id": "wheat_to_flour",
@@ -191,6 +194,8 @@ var _power_battery_energy := BASE_POWER_STARTING_CHARGE
 var _power_network_enabled := true
 var _power_priority_mode := "balanced"
 var _power_status_elapsed := 0.0
+var _production_automation_enabled := false
+var _production_automation_elapsed := 0.0
 var _production_station_state: Dictionary = {
 	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}},
 	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "output_buffer": {}}
@@ -201,6 +206,7 @@ func _process(delta: float) -> void:
 	_season_elapsed_seconds += safe_delta
 	_normalize_season_clock()
 	_update_base_power(safe_delta)
+	_update_production_automation(safe_delta)
 
 
 func _normalize_season_clock() -> void:
@@ -305,6 +311,7 @@ func build_world() -> void:
 	_create_base_storage_stations()
 	_create_water_utility_station()
 	_create_power_infrastructure()
+	_create_production_automation_hub()
 	_world_streamer = WorldStreamerScript.new()
 	_world_streamer.name = "StreamingTerrain"
 	add_child(_world_streamer)
@@ -1129,6 +1136,7 @@ func get_persistent_state() -> Dictionary:
 		"base_power_network_enabled": _power_network_enabled,
 		"base_power_priority_mode": _power_priority_mode,
 		"production_stations": get_production_persistent_state(),
+		"production_automation_enabled": _production_automation_enabled,
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1166,6 +1174,10 @@ func load_persistent_state(state: Dictionary) -> bool:
 	var saved_priority_mode := str(state.get("base_power_priority_mode", "balanced"))
 	_power_priority_mode = saved_priority_mode if POWER_PRIORITY_MODES.has(saved_priority_mode) else "balanced"
 	_restore_production_persistent_state(state.get("production_stations", {}))
+	_production_automation_enabled = bool(state.get("production_automation_enabled", false))
+	_production_automation_elapsed = 0.0
+	if _production_automation_enabled:
+		_set_automated_station_running(true)
 	_power_status_elapsed = 0.0
 	_placed_building_records.clear()
 	var building_value = state.get("placed_buildings", [])
@@ -1846,6 +1858,198 @@ func get_production_persistent_state() -> Dictionary:
 	return _production_station_state.duplicate(true)
 
 
+
+func _can_store_base_resources(resources: Dictionary) -> bool:
+	var required_units := 0
+	for resource_kind in resources:
+		var resource_id := str(resource_kind)
+		if not BASE_STORAGE_RESOURCE_WEIGHTS.has(resource_id):
+			return false
+		var quantity := int(resources[resource_kind])
+		if quantity < 0:
+			return false
+		required_units += quantity * int(BASE_STORAGE_RESOURCE_WEIGHTS[resource_id])
+	return get_base_storage_available_units() >= required_units
+
+
+func _store_base_resources(resources: Dictionary) -> bool:
+	if not _can_store_base_resources(resources):
+		return false
+	for resource_kind in resources:
+		var resource_id := str(resource_kind)
+		var quantity := int(resources[resource_kind])
+		if quantity <= 0:
+			continue
+		_base_storage_inventory[resource_id] = get_base_storage_count(resource_id) + quantity
+	return true
+
+
+func _auto_harvest_one_ready_crop() -> bool:
+	for plot_id in STARTER_FARM_PLOT_IDS:
+		var record: Dictionary = _farm_crop_records.get(plot_id, {})
+		if record.is_empty() or get_farm_crop_remaining_seconds(plot_id) > 0:
+			continue
+		if int(record.get("watered_at_unix", 0)) <= 0:
+			continue
+		var crop_type := str(record.get("crop_type", "carrot"))
+		var definition: Dictionary = CROP_DEFINITIONS.get(crop_type, CROP_DEFINITIONS["carrot"])
+		var base_yield := int(definition.get("base_yield", 2))
+		var harvest_quantity := 2 + get_farm_soil_fertility(plot_id) + maxi(base_yield - 2, 0)
+		var food_resource := str(definition.get("food_resource", "farm_food"))
+		var seed_resource := str(definition.get("seed_resource", "crop_seed"))
+		var reward := {food_resource: harvest_quantity, seed_resource: 1, "plant_scraps": 1}
+		if not _store_base_resources_preview_fits(reward):
+			continue
+		var harvested := harvest_farm_crop(plot_id)
+		if harvested <= 0:
+			continue
+		reward[food_resource] = harvested
+		if not _store_base_resources(reward):
+			# This branch is defensive: the capacity was checked before the harvest.
+			push_error("Automatic farm harvest lost its prevalidated storage capacity.")
+			return false
+		_try_auto_replant_crop(plot_id, crop_type, seed_resource)
+		return true
+	return false
+
+
+func _store_base_resources_preview_fits(resources: Dictionary) -> bool:
+	var required_units := 0
+	for resource_kind in resources:
+		var resource_id := str(resource_kind)
+		if not BASE_STORAGE_RESOURCE_WEIGHTS.has(resource_id):
+			return false
+		var quantity := int(resources[resource_kind])
+		if quantity < 0:
+			return false
+		required_units += quantity * int(BASE_STORAGE_RESOURCE_WEIGHTS[resource_id])
+	return get_base_storage_available_units() >= required_units
+
+
+func _try_auto_replant_crop(plot_id: String, crop_type: String, seed_resource: String) -> bool:
+	if not _production_automation_enabled or not _irrigation_enabled or _rainwater_units <= 0:
+		return false
+	if not can_plant_farm_crop(plot_id, crop_type):
+		return false
+	if get_base_storage_count(seed_resource) <= 0:
+		return false
+	var seed_remaining := get_base_storage_count(seed_resource) - 1
+	if seed_remaining > 0:
+		_base_storage_inventory[seed_resource] = seed_remaining
+	else:
+		_base_storage_inventory.erase(seed_resource)
+	if not plant_farm_crop(plot_id, crop_type):
+		_base_storage_inventory[seed_resource] = get_base_storage_count(seed_resource) + 1
+		return false
+	if not water_farm_crop_from_irrigation(plot_id):
+		_farm_crop_records.erase(plot_id)
+		_base_storage_inventory[seed_resource] = get_base_storage_count(seed_resource) + 1
+		return false
+	return true
+
+
+func _queue_production_job_from_base_storage(station_id: String) -> bool:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty() or state.is_empty():
+		return false
+	var jobs: Array = state.get("jobs", [])
+	if jobs.size() >= PRODUCTION_JOB_LIMIT:
+		return false
+	var input_costs: Dictionary = recipe.get("inputs", {})
+	var input_units := 0
+	for resource_kind in input_costs:
+		var resource_id := str(resource_kind)
+		var required := int(input_costs[resource_kind])
+		input_units += required * int(BASE_STORAGE_RESOURCE_WEIGHTS.get(resource_id, 1))
+		if get_base_storage_count(resource_id) < required:
+			return false
+	if get_production_input_used_units(station_id) + input_units > PRODUCTION_INPUT_CAPACITY_UNITS:
+		return false
+	# All ingredients are checked before the first Base Storage stack is decremented.
+	for resource_kind in input_costs:
+		var resource_id := str(resource_kind)
+		var remaining := get_base_storage_count(resource_id) - int(input_costs[resource_kind])
+		if remaining > 0:
+			_base_storage_inventory[resource_id] = remaining
+		else:
+			_base_storage_inventory.erase(resource_id)
+	jobs.append(str(recipe.get("recipe_id", "")))
+	state["jobs"] = jobs
+	_production_station_state[station_id] = state
+	return true
+
+
+func _store_one_production_output(station_id: String) -> bool:
+	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
+	var state: Dictionary = _production_station_state.get(station_id, {})
+	if recipe.is_empty() or state.is_empty():
+		return false
+	var output_resource := str(recipe.get("output", ""))
+	var output_buffer: Dictionary = state.get("output_buffer", {})
+	var available := int(output_buffer.get(output_resource, 0))
+	if available <= 0:
+		return false
+	var output_weight := int(BASE_STORAGE_RESOURCE_WEIGHTS.get(output_resource, 0))
+	if output_weight <= 0 or get_base_storage_available_units() < output_weight:
+		return false
+	_base_storage_inventory[output_resource] = get_base_storage_count(output_resource) + 1
+	if available > 1:
+		output_buffer[output_resource] = available - 1
+	else:
+		output_buffer.erase(output_resource)
+	state["output_buffer"] = output_buffer
+	_production_station_state[station_id] = state
+	return true
+
+
+func _set_automated_station_running(running: bool) -> void:
+	for station_id in PRODUCTION_STATION_IDS:
+		var state: Dictionary = _production_station_state.get(station_id, {})
+		if state.is_empty():
+			continue
+		state["running"] = running
+		_production_station_state[station_id] = state
+
+
+func get_production_automation_status() -> String:
+	var state_label := "ON" if _production_automation_enabled else "OFF"
+	var ready_crops := 0
+	for plot_id in STARTER_FARM_PLOT_IDS:
+		var record: Dictionary = _farm_crop_records.get(plot_id, {})
+		if not record.is_empty() and int(record.get("watered_at_unix", 0)) > 0 and get_farm_crop_remaining_seconds(plot_id) <= 0:
+			ready_crops += 1
+	return "FARM + FACTORY AUTO %s  |  READY CROPS %d  |  MILL JOBS %d  |  FAB JOBS %d  |  STORAGE %d/%dU" % [
+		state_label, ready_crops, get_production_queue_count("grain_mill"),
+		get_production_queue_count("field_fabricator"), get_base_storage_used_units(), BASE_STORAGE_CAPACITY_UNITS
+	]
+
+
+func toggle_production_automation(actor: Node = null) -> bool:
+	_production_automation_enabled = not _production_automation_enabled
+	_production_automation_elapsed = 0.0
+	_set_automated_station_running(_production_automation_enabled)
+	_notify_power_actor(actor, "FARM + FACTORY AUTOMATION  /  " + ("ENABLED" if _production_automation_enabled else "PAUSED") + "\n" + get_production_automation_status())
+	return _production_automation_enabled
+
+
+func _update_production_automation(delta: float) -> void:
+	if not _production_automation_enabled or delta <= 0.0:
+		return
+	_production_automation_elapsed += delta
+	if _production_automation_elapsed < PRODUCTION_AUTOMATION_INTERVAL:
+		return
+	_production_automation_elapsed = fposmod(_production_automation_elapsed, PRODUCTION_AUTOMATION_INTERVAL)
+	# Move finished output to the chest first, freeing machine output capacity.
+	for station_id in PRODUCTION_STATION_IDS:
+		_store_one_production_output(station_id)
+	# Harvest only when every crop reward fits; then optionally replant using stored seed and live rainwater irrigation.
+	_auto_harvest_one_ready_crop()
+	# Automatically feed both powered stations from Base Storage.
+	for station_id in PRODUCTION_STATION_IDS:
+		_queue_production_job_from_base_storage(station_id)
+
+
 func set_power_priority_mode(mode: String, actor: Node = null) -> bool:
 	if not POWER_PRIORITY_MODES.has(mode):
 		return false
@@ -2452,6 +2656,14 @@ func _add_shelter_box(
 	collision.rotation = part_rotation
 	collision_body.add_child(collision)
 
+
+
+func _create_production_automation_hub() -> void:
+	var hub := ProductionAutomationHubScript.new()
+	hub.name = "FrontierProductionAutomationHub"
+	hub.position = Vector3(-2.8, get_height(-2.8, -8.9), -8.9)
+	hub.call("configure", self)
+	add_child(hub)
 
 
 func _create_power_infrastructure() -> void:

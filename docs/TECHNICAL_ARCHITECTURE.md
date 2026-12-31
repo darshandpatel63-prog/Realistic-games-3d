@@ -304,6 +304,14 @@ The world save owns placed structure records; the player save owns the selected 
 - Dedicated generated control switches toggle each station without adding more mobile HUD buttons. Machine interaction queues one batch when no output is ready; once an output exists, the same interaction collects one item. The control switch reports current running state, queue count, input use, output use, and waiting/paused conditions.
 - A job consumes its recipe's stored power once when processing begins, then advances over six seconds for milling or eight seconds for fabrication. Stopping preserves progress and paid-power state. Save/load sanitizes station IDs, recipe IDs, queue length, input/output capacity, progress, and output item IDs; legacy saves default to empty stopped queues.
 
+## Automated farm-to-factory production
+
+- `WorldBuilder` owns a saved master automation toggle and a bounded 2.5-second automation tick. The generated Farm + Factory Automation Hub enables or pauses automation for both powered production stations.
+- Mature starter-farm crops are harvested only after the entire produce + one seed + plant-scraps reward fits the weighted Base Storage capacity. If the storage is full, the crop remains in its plot; no harvest reward is discarded.
+- When automation is enabled and the crop remains plantable in the current season/temperature, a stored matching seed and active rainwater irrigation can automatically replant and water the same plot. If those conditions are missing, the seed remains stored and the harvested produce is still kept.
+- Grain Mill and Field Fabricator jobs can be created directly from Base Storage after all recipe inputs and queue capacity validate. Completed outputs are moved back to Base Storage only when their weighted item capacity is available; otherwise they remain in the station output buffer.
+- Automation state is world-saved. Restoring an enabled automation record also resumes the station run flags; missing keys in legacy saves default to automation off.
+
 ## Base storage and water utilities
 
 The world save owns `base_storage_inventory`, a weighted 120-unit store separate from the player's carried resource dictionary and the portable food pantry. The Resource Manifest and Store/Take switch update player selection state, while the Base Storage Chest delegates one-item transfers to `WorldBuilder.transfer_base_storage_resource()`. Deposits require a matching carried stack and enough capacity before the stack is removed; withdrawals add the item to the player before decrementing the world store. Only resource IDs from the explicit storage allowlist are accepted. Restore clamps every item to the remaining weighted capacity.
