@@ -2902,6 +2902,7 @@ func _create_terrain() -> void:
 	terrain_material.vertex_color_use_as_albedo = true
 	terrain_material.roughness = 0.96
 	terrain_material.metallic = 0.0
+	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	terrain_mesh.surface_set_material(0, terrain_material)
 
 	var terrain_instance := MeshInstance3D.new()
@@ -2916,6 +2917,7 @@ func _create_terrain() -> void:
 
 	var collision := ConcavePolygonShape3D.new()
 	collision.set_faces(triangle_faces)
+	collision.backface_collision = true
 	var static_body := StaticBody3D.new()
 	static_body.name = "TerrainCollision"
 	var collision_node := CollisionShape3D.new()
