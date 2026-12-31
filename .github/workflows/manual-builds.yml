@@ -91,7 +91,7 @@ jobs:
       - name: Run mobile controls and safe starting terrain smoke test
         run: godot --headless --path . --script res://tests/mobile_gameplay_controls_smoke.gd
 
-      - name: Run player movement and two-sided terrain collision regression test
+      - name: Run player movement and off-grid terrain collision regression test
         run: godot --headless --path . --script res://tests/player_movement_and_terrain_smoke.gd
 
       - name: Export Android APK with Gradle and mobile texture formats
