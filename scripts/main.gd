@@ -118,6 +118,15 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 	hud.movement_changed.connect(player.set_mobile_movement)
 	hud.jump_requested.connect(player.request_jump)
 	hud.interact_requested.connect(player.try_interact)
+	hud.context_action_requested.connect(func(action_key: String):
+		match action_key:
+			"capsule":
+				player.try_capture_or_release()
+			"training":
+				player.train_nearest_companion()
+			_:
+				player.try_interact()
+	)
 	hud.capsule_action_requested.connect(player.try_capture_or_release)
 	hud.training_requested.connect(player.train_nearest_companion)
 	hud.sprint_changed.connect(player.set_mobile_sprinting)
