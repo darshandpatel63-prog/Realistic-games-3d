@@ -76,6 +76,9 @@ jobs:
       - name: Import project and check scripts
         run: godot --headless --editor --path . --quit
 
+      - name: Parse player controller script independently
+        run: godot --headless --path . --script res://tests/player_controller_parse_smoke.gd
+
       - name: Run creature ecology, grazing, and predator smoke test
         run: godot --headless --path . --script res://tests/creature_ecology_smoke.gd
 
@@ -91,7 +94,7 @@ jobs:
           godot --headless --path . --export-debug "Android" build/android/RIFTBOUND.apk
           test -s build/android/RIFTBOUND.apk
 
-      - name: Upload Android APK (1 day)
+      - name: Upload Android APK (7 days)
         uses: actions/upload-artifact@v7
         with:
           name: riftbound-android-debug-apk

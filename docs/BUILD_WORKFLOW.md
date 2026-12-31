@@ -50,3 +50,8 @@ A workflow file being committed does not mean a build succeeded. A platform is v
 A single automatic Android debug APK attempt is enabled for the game update commit marked with `[try-android-build]`. It is gated to a push that changes this workflow file on `main`; ordinary gameplay-code pushes do not start another build. Manual workflow dispatch remains available for Android, Windows, and Linux exports. The Android job now runs the automated production/conveyor smoke test and the player route-control smoke test before export. Its APK artifact is retained for seven days.
 
 The one-off attempt is considered successful only when the Android job completes and the `RIFTBOUND.apk` artifact is present. Android additionally needs an install and gameplay check on a real ARM64 device; a successful cloud export alone does not prove device compatibility.
+
+
+## Godot parser regression checks
+
+The Android workflow independently reloads `player_controller.gd` with Godot's GDScript compiler before gameplay smoke tests. This separates a script-preload/parse regression from failures in the creature and production gameplay checks. The creature-ecology test also uses a distinct node variable for its second chunk, avoiding a same-scope local-name collision.

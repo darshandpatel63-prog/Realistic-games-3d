@@ -419,16 +419,16 @@ func _run() -> void:
 		_check(transfer_streamer.get("_pending_companion_transfers").has(companion_id), "Pending cross-chunk transfer retains the live companion")
 		_check(transfer_streamer.get("_pending").has(Vector2i(1, 0)), "Missing destination chunk is queued for streaming")
 
-		var destination_chunk := Node3D.new()
-		destination_chunk.name = "TransferDestinationChunk"
-		destination_chunk.position = Vector3(64.0, 0.0, 0.0)
-		transfer_streamer.add_child(destination_chunk)
+		var destination_chunk_node := Node3D.new()
+		destination_chunk_node.name = "TransferDestinationChunk"
+		destination_chunk_node.position = Vector3(64.0, 0.0, 0.0)
+		transfer_streamer.add_child(destination_chunk_node)
 		transfer_streamer.set("_chunks", {
 			Vector2i.ZERO: source_chunk,
-			Vector2i(1, 0): destination_chunk
+			Vector2i(1, 0): destination_chunk_node
 		})
 		transfer_streamer.call("_service_pending_companion_transfers")
-		_check(creature.get_parent() == destination_chunk, "Live companion is reparented into the destination chunk")
+		_check(creature.get_parent() == destination_chunk_node, "Live companion is reparented into the destination chunk")
 		_check(creature.global_position.distance_to(transfer_position) <= 0.001, "Cross-chunk transfer preserves exact world position")
 		_check(not source_chunk.get_children().has(creature), "Source chunk no longer owns the transferred companion")
 
