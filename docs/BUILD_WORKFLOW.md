@@ -55,3 +55,8 @@ The one-off attempt is considered successful only when the Android job completes
 ## Godot parser regression checks
 
 The Android workflow independently reloads `player_controller.gd` with Godot's GDScript compiler before gameplay smoke tests. This separates a script-preload/parse regression from failures in the creature and production gameplay checks. The creature-ecology test also uses a distinct node variable for its second chunk, avoiding a same-scope local-name collision.
+
+
+## Core GDScript compatibility cleanup
+
+The Godot 4.8 runner also checks that core player, water utility, fishing, predator, campfire, and procedural audio scripts compile. Primitive cone visuals use the supported cylinder mesh with a zero-radius top. Mobile touch look queries the viewport visible rectangle, and procedural audio uses the supported `sin()` function.

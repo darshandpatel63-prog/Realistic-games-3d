@@ -109,7 +109,8 @@ func _build_visual() -> void:
 	fish_body.scale = Vector3(1.0, 0.55, 1.8)
 	fish_body.position = Vector3(-0.28, 0.12, -0.20)
 	_fish_visual.add_child(fish_body)
-	var tail_mesh := ConeMesh.new()
+	var tail_mesh := CylinderMesh.new()
+	tail_mesh.top_radius = 0.0
 	tail_mesh.bottom_radius = 0.16
 	tail_mesh.height = 0.25
 	tail_mesh.radial_segments = 5

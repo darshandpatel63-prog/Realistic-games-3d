@@ -229,7 +229,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 			var amount := clampi(int(inventory_value.get(resource_kind, fallback_amount)), 0, 1000000)
 			if amount > 0:
 				_resource_inventory[resource_kind] = amount
-		var has_typed_seed := inventory_value.has("wheat_seed") or inventory_value.has("carrot_seed") or inventory_value.has("tomato_seed")
+		var has_typed_seed: bool = inventory_value.has("wheat_seed") or inventory_value.has("carrot_seed") or inventory_value.has("tomato_seed")
 		if not state.has("selected_crop_seed") and not has_typed_seed and not inventory_value.has("crop_seed"):
 			_resource_inventory["wheat_seed"] = 1
 			_resource_inventory["carrot_seed"] = 1
@@ -282,7 +282,7 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_carried_creature_record.clear()
 	var carried_value = state.get("carried_creature", {})
 	if carried_value is Dictionary and not carried_value.is_empty():
-		var restored_carried := carried_value.duplicate(true)
+		var restored_carried: Dictionary = carried_value.duplicate(true)
 		var origin_value = restored_carried.get("origin_position", [])
 		if restored_carried.has("id") and restored_carried.has("species_id") and origin_value is Array and origin_value.size() == 3:
 			restored_carried["origin_position"] = _position_from_save_array(origin_value)
@@ -1335,7 +1335,7 @@ func _update_survival_vitals(delta: float, sprinting: bool, moving: bool) -> voi
 
 func _update_survival_hud(_force: bool = false) -> void:
 	if is_instance_valid(_hud) and is_instance_valid(_survival_vitals) and _hud.has_method("set_survival_status"):
-		var status := _survival_vitals.get_status_text()
+		var status: String = str(_survival_vitals.call("get_status_text"))
 		status += "  /  ARMOR %d%%" % roundi(get_armor_damage_reduction() * 100.0)
 		_hud.call("set_survival_status", status)
 
@@ -1864,7 +1864,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(event.relative * mouse_sensitivity)
 	elif event is InputEventScreenDrag:
-		var screen_width := get_viewport_rect().size.x
+		var screen_width: float = get_viewport().get_visible_rect().size.x
 		if event.position.x > screen_width * 0.42:
 			_rotate_camera(event.relative * mouse_sensitivity * 1.7)
 
@@ -1914,9 +1914,9 @@ func _physics_process(delta: float) -> void:
 	var sprint_requested := Input.is_action_pressed("sprint") or _mobile_sprinting
 	var is_moving := direction.length_squared() > 0.001
 	_update_survival_vitals(delta, sprint_requested and is_moving, is_moving)
-	var sprinting := sprint_requested and is_instance_valid(_survival_vitals) and _survival_vitals.can_sprint()
-	var movement_multiplier := _survival_vitals.get_movement_multiplier() if is_instance_valid(_survival_vitals) else 1.0
-	var target_speed := (sprint_speed if sprinting else walk_speed) * movement_multiplier
+	var sprinting: bool = sprint_requested and is_instance_valid(_survival_vitals) and bool(_survival_vitals.call("can_sprint"))
+	var movement_multiplier: float = float(_survival_vitals.call("get_movement_multiplier")) if is_instance_valid(_survival_vitals) else 1.0
+	var target_speed: float = (sprint_speed if sprinting else walk_speed) * movement_multiplier
 	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
 	var acceleration := ground_acceleration if is_on_floor() else air_acceleration
 	if direction.length_squared() < 0.001:

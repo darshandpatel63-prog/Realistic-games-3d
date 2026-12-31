@@ -142,7 +142,7 @@ func _build_bird_chirp() -> AudioStreamWAV:
 		var frequency_start := 1680.0
 		var frequency_rise := 1120.0
 		var phase := TAU * (frequency_start * time + frequency_rise * time * time / (2.0 * duration))
-		var envelope := pow(sinf(PI * progress), 1.5)
+		var envelope := pow(sin(PI * progress), 1.5)
 		var trill := 0.72 + 0.28 * sin(TAU * 23.0 * time)
 		var sample := sin(phase) * envelope * trill * 0.25
 		bytes.encode_s16(i * 2, roundi(clampf(sample, -1.0, 1.0) * 32767.0))

@@ -65,7 +65,8 @@ func _build_visual() -> void:
 	fire_material.emission = Color(1.0, 0.12, 0.018)
 	fire_material.emission_energy_multiplier = 2.0
 	fire_material.roughness = 0.42
-	var flame_mesh := ConeMesh.new()
+	var flame_mesh := CylinderMesh.new()
+	flame_mesh.top_radius = 0.0
 	flame_mesh.bottom_radius = 0.34
 	flame_mesh.height = 0.92
 	flame_mesh.radial_segments = 7
