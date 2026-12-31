@@ -164,6 +164,7 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
 		material.roughness = 0.96
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mesh.surface_set_material(0, material)
 		var visual := MeshInstance3D.new()
 		visual.mesh = mesh
@@ -175,6 +176,7 @@ func _build_chunk(coordinate: Vector2i, resolution: int) -> void:
 			faces.append(vertices[index])
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(faces)
+		shape.backface_collision = true
 		var body := StaticBody3D.new()
 		body.name = "ChunkCollision"
 		var collision := CollisionShape3D.new()
