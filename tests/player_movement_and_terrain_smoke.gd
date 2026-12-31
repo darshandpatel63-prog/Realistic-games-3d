@@ -39,22 +39,22 @@ func _run() -> void:
 			_check((terrain_shape.shape as ConcavePolygonShape3D).get_faces().size() > 1000, "Terrain collision contains generated faces")
 			_check((terrain_shape.shape as ConcavePolygonShape3D).backface_collision, "Terrain collision accepts contacts from either face side")
 
-	var ray_origin := Vector3(2.0, 30.0, 2.0)
-	var ray_end := Vector3(2.0, -20.0, 2.0)
+	var ray_origin := Vector3(3.0, 30.0, 3.0)
+	var ray_end := Vector3(3.0, -20.0, 3.0)
 	var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
 	var ground_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
 	_check(not ground_hit.is_empty(), "Continuous starter terrain has a working ground collider at player spawn")
 	print("STARTER TERRAIN RAY HIT: ", ground_hit)
 	if not ground_hit.is_empty():
 		var hit_position: Vector3 = ground_hit.get("position", Vector3.ZERO)
-		_check(absf(hit_position.y - float(world.call("get_height", 2.0, 2.0))) < 0.35, "Ground collider matches the procedural terrain height")
+		_check(absf(hit_position.y - float(world.call("get_height", 3.0, 3.0))) < 0.35, "Ground collider matches the procedural terrain height")
 
 	var player = PlayerControllerScript.new()
 	player.name = "MovementPhysicsProbe"
 	root.add_child(player)
 	player.call("set_world_source", world)
-	var ground_height := float(world.call("get_height", 2.0, 2.0))
-	player.global_position = Vector3(2.0, ground_height + 0.12, 2.0)
+	var ground_height := float(world.call("get_height", 3.0, 3.0))
+	player.global_position = Vector3(3.0, ground_height + 0.12, 3.0)
 	await physics_frame
 	var start_position: Vector3 = player.global_position
 	player.call("set_mobile_movement", Vector2(0.0, -1.0))
