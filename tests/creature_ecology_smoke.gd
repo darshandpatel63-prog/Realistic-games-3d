@@ -393,7 +393,7 @@ func _run() -> void:
 		_check(int(world.call("get_transported_creature_count")) == 1, "World session tracks the relocated creature record")
 
 		var companion_id := "smoke_test:mossback"
-		var companion_origin := creature.global_position
+		var companion_origin: Vector3 = creature.global_position
 		creature.call("interact", bond_probe)
 		_check(bool(creature.call("is_companion_staying")), "Stay command is active before cross-chunk persistence checks")
 		var stay_record: Dictionary = world.call("get_tamed_creature_record", companion_id)
