@@ -1616,7 +1616,7 @@ func _format_resource_inventory() -> String:
 	return pack_summary + "   |   " + get_pantry_status() + "   |   " + get_pickaxe_status() + "   |   " + get_armor_status()
 
 func set_mobile_movement(value: Vector2) -> void:
-	_mobile_move_vector = value.limit_length(1.0)
+	_mobile_move_vector = Vector2.ZERO if value.length() < 0.08 else value.limit_length(1.0)
 
 func set_mobile_sprinting(value: bool) -> void:
 	_mobile_sprinting = value
@@ -1903,12 +1903,13 @@ func _physics_process(delta: float) -> void:
 		_coyote_timer = maxf(_coyote_timer - delta, 0.0)
 
 	var camera_right := _camera_pivot.global_basis.x
-	var camera_back := _camera_pivot.global_basis.z
+	var camera_forward := -_camera_pivot.global_basis.z
 	camera_right.y = 0.0
-	camera_back.y = 0.0
+	camera_forward.y = 0.0
 	camera_right = camera_right.normalized()
-	camera_back = camera_back.normalized()
-	var direction := (camera_right * input_vector.x + camera_back * input_vector.y).normalized()
+	camera_forward = camera_forward.normalized()
+	# Godot's forward input is negative Y, and the camera looks along -Z.
+	var direction := (camera_right * input_vector.x + camera_forward * -input_vector.y).normalized()
 
 	var sprint_requested := Input.is_action_pressed("sprint") or _mobile_sprinting
 	var is_moving := direction.length_squared() > 0.001
@@ -1941,7 +1942,9 @@ func _physics_process(delta: float) -> void:
 	_update_camera_collision(delta)
 
 	if direction.length() > 0.08:
-		var target_rotation := atan2(direction.x, direction.z)
+		# The explorer's chest/visor faces local -Z; the backpack is +Z.
+		# Rotate the chest into the direction of travel, not the backpack.
+		var target_rotation := atan2(-direction.x, -direction.z)
 		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_rotation, 1.0 - exp(-12.0 * delta))
 
 func _update_visual_animation(delta: float, sprinting: bool) -> void:
