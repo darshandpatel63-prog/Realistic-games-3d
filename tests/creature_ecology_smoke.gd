@@ -215,6 +215,8 @@ func _run() -> void:
 		)
 
 		var interaction_probe = PlayerControllerScript.new()
+		root.add_child(interaction_probe)
+		interaction_probe.call("set_world_source", world)
 		interaction_probe.global_position = creature.global_position + Vector3(10.0, 0.0, 0.0)
 		interaction_probe.set("_nearest_interactable", creature)
 		_check(
@@ -236,6 +238,9 @@ func _run() -> void:
 		_check(int(world.call("get_discovered_creature_count")) == 2, "Ridgehorn gets a separate Field Notes record")
 
 		var bond_probe = PlayerControllerScript.new()
+		root.add_child(bond_probe)
+		bond_probe.call("set_world_source", world)
+		bond_probe.global_position = creature.global_position
 		bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
 		creature.call("interact", bond_probe)
 		_check(int(creature.call("get_bond_progress")) == 1, "First Lumen offering builds Mossback trust")
@@ -248,6 +253,8 @@ func _run() -> void:
 		_check(not bool(creature.call("is_available_prey")), "Bonded Mossback is excluded from predator prey selection")
 
 		var training_probe = PlayerControllerScript.new()
+		root.add_child(training_probe)
+		training_probe.call("set_world_source", world)
 		training_probe.global_position = creature.global_position + Vector3(2.0, 0.0, 0.0)
 		training_probe.call("notify_resource_collected", "quartz", "Quartz", 5)
 		_check(bool(creature.call("train_companion", training_probe)), "Bonded companion accepts its first Trail Training rank")
@@ -281,6 +288,9 @@ func _run() -> void:
 		_check(Vector2(creature.position.x, creature.position.z).distance_to(follow_origin) > 0.0, "Follow command moves the companion toward the player")
 
 		var ridge_bond_probe = PlayerControllerScript.new()
+		root.add_child(ridge_bond_probe)
+		ridge_bond_probe.call("set_world_source", world)
+		ridge_bond_probe.global_position = ridgehorn.global_position
 		ridge_bond_probe.call("notify_resource_collected", "lumen_crystal", "Lumen Crystal", 2)
 		ridgehorn.call("interact", ridge_bond_probe)
 		ridgehorn.call("interact", ridge_bond_probe)
@@ -359,6 +369,7 @@ func _run() -> void:
 		chunk.add_child(transport_target)
 		await process_frame
 		var capture_probe = PlayerControllerScript.new()
+		root.add_child(capture_probe)
 		capture_probe.call("set_world_source", world)
 		capture_probe.global_position = transport_target.global_position + Vector3(2.0, 0.0, 0.0)
 		capture_probe.call("notify_resource_collected", "quartz", "Quartz", 1)
@@ -380,7 +391,6 @@ func _run() -> void:
 		_check(not bool(world.call("is_creature_tamed", transport_creature_id)), "Transport capture does not mark a creature as a bonded companion")
 		_check(str(capture_probe.call("get_carried_creature_record").get("species_id", "")) == transport_species, "Field Capsule retains the captured species record")
 		capture_probe.global_position = transport_origin + Vector3(0.0, 0.0, 3.2)
-		capture_probe.set("_camera_pivot", Node3D.new())
 		capture_probe.call("try_capture_or_release")
 		_check(not bool(capture_probe.call("has_carried_creature")), "Release action empties the Field Capsule after safe relocation")
 		var relocated_world_position: Vector3 = world.call("get_safe_creature_release_position", transport_species, transport_origin)

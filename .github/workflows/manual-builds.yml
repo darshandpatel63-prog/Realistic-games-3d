@@ -79,7 +79,7 @@ jobs:
       - name: Compile all core scripts and player controller (preload regression gate)
         run: godot --headless --path . --script res://tests/player_controller_parse_smoke.gd
 
-      - name: Run creature ecology, grazing, and predator smoke test (typed chunk transfer checks)
+      - name: Run creature ecology, grazing, and predator smoke test (scene-tree actor fixtures)
         run: godot --headless --path . --script res://tests/creature_ecology_smoke.gd
 
       - name: Run automated production and conveyor smoke test
