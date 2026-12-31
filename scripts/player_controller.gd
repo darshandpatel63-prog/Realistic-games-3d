@@ -289,8 +289,8 @@ func load_persistent_state(state: Dictionary) -> bool:
 			_carried_creature_record = restored_carried
 
 	_refresh_inventory_status()
-		if has_carried_creature():
-			_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(_carried_creature_record.get("display_name", "CREATURE")).to_upper())
+	if has_carried_creature() and is_instance_valid(_hud):
+		_hud.call("set_creature_status", "FIELD CAPSULE  /  CARRYING %s" % str(_carried_creature_record.get("display_name", "CREATURE")).to_upper())
 	_update_capsule_action_label()
 	_update_survival_hud(true)
 	return true

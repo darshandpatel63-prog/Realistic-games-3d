@@ -76,7 +76,7 @@ jobs:
       - name: Import project and check scripts
         run: godot --headless --editor --path . --quit
 
-      - name: Parse player controller script independently
+      - name: Compile player_controller.gd directly (preload regression gate)
         run: godot --headless --path . --script res://tests/player_controller_parse_smoke.gd
 
       - name: Run creature ecology, grazing, and predator smoke test
