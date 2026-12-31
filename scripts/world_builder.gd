@@ -1897,7 +1897,10 @@ func _auto_harvest_one_ready_crop() -> bool:
 		var harvest_quantity := 2 + get_farm_soil_fertility(plot_id) + maxi(base_yield - 2, 0)
 		var food_resource := str(definition.get("food_resource", "farm_food"))
 		var seed_resource := str(definition.get("seed_resource", "crop_seed"))
-		var reward := {food_resource: harvest_quantity, seed_resource: 1, "plant_scraps": 1}
+		var reward: Dictionary = {}
+		reward[food_resource] = harvest_quantity
+		reward[seed_resource] = 1
+		reward["plant_scraps"] = 1
 		if not _store_base_resources_preview_fits(reward):
 			continue
 		var harvested := harvest_farm_crop(plot_id)

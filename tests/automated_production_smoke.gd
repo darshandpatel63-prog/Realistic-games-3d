@@ -95,6 +95,25 @@ func _run() -> void:
 	_check(storage_full.call("get_farm_crop_record", "starter_plot_1").size() > 0, "Storage-full automation never deletes an uncollected crop")
 	_check(int(storage_full.call("get_base_storage_used_units")) == 120, "Storage-full automation does not overflow Base Storage")
 
+	var fabricator_auto = WorldBuilderScript.new()
+	root.add_child(fabricator_auto)
+	fabricator_auto.call("_configure_noise")
+	fabricator_auto.call("load_persistent_state", {
+		"base_power_battery_energy": 50.0,
+		"base_storage_inventory": {"iron_ore": 6, "quartz": 6},
+		"production_automation_enabled": true
+	})
+	_check(bool(fabricator_auto.call("is_production_station_running", "field_fabricator")), "Automation starts the Field Fabricator from a saved state")
+	fabricator_auto.call("_update_production_automation", 2.5)
+	_check(int(fabricator_auto.call("get_production_queue_count", "field_fabricator")) == 1, "Automation queues fabrication directly from Base Storage")
+	_check(int(fabricator_auto.call("get_base_storage_count", "iron_ore")) == 4, "Automatic fabricator reserves Iron Ore from Base Storage")
+	_check(int(fabricator_auto.call("get_base_storage_count", "quartz")) == 4, "Automatic fabricator reserves Quartz from Base Storage")
+	fabricator_auto.call("_update_base_power", 8.0)
+	_check(int(fabricator_auto.call("get_production_output_count", "field_fabricator")) == 1, "Automated Field Fabricator completes its power-gated job")
+	fabricator_auto.call("_update_production_automation", 2.5)
+	_check(int(fabricator_auto.call("get_production_output_count", "field_fabricator")) == 0, "Automation clears completed Fabricator output")
+	_check(int(fabricator_auto.call("get_base_storage_count", "precision_component")) == 1, "Automatic Fabricator output returns to Base Storage")
+
 	var invalid = WorldBuilderScript.new()
 	root.add_child(invalid)
 	invalid.call("_configure_noise")
