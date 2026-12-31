@@ -5,6 +5,7 @@ const LANE_OFFSET := 0.62
 
 var _route_paths: Dictionary = {}
 var _cargo_visuals: Dictionary = {}
+var _route_indicators: Dictionary = {}
 
 
 func configure(route_paths: Dictionary) -> void:
@@ -123,6 +124,22 @@ func _build_route(route_id: String, path: Array, direction: String) -> void:
 			roller.rotation.z = PI * 0.5
 			segment.add_child(roller)
 
+	var indicator_material := StandardMaterial3D.new()
+	indicator_material.albedo_color = Color(0.15, 0.75, 0.35)
+	indicator_material.emission_enabled = true
+	indicator_material.emission = Color(0.06, 0.30, 0.14)
+	indicator_material.emission_energy_multiplier = 0.65
+	var indicator_mesh := SphereMesh.new()
+	indicator_mesh.radius = 0.105
+	indicator_mesh.height = 0.21
+	var indicator := MeshInstance3D.new()
+	indicator.name = "RouteOpenIndicator"
+	indicator.mesh = indicator_mesh
+	indicator.material_override = indicator_material
+	indicator.position = path[path.size() / 2] + Vector3.UP * 0.36
+	add_child(indicator)
+	_route_indicators["%s_%s" % [route_id, direction]] = indicator_material
+
 	var title := Label3D.new()
 	var station_label := "GRAIN MILL" if route_id == "grain_mill" else "FIELD FABRICATOR"
 	if direction == "input":
@@ -136,6 +153,16 @@ func _build_route(route_id: String, path: Array, direction: String) -> void:
 	title.modulate = Color(0.94, 0.90, 0.76)
 	title.no_depth_test = true
 	add_child(title)
+
+
+func set_route_enabled(station_id: String, direction: String, enabled: bool) -> void:
+	var route_key := "%s_%s" % [station_id, direction]
+	if not _route_indicators.has(route_key):
+		return
+	var indicator_material: StandardMaterial3D = _route_indicators[route_key]
+	var tint := Color(0.15, 0.75, 0.35) if enabled else Color(0.76, 0.18, 0.12)
+	indicator_material.albedo_color = tint
+	indicator_material.emission = tint * 0.42
 
 
 func _create_cargo_visual(cargo_id: String, resource_id: String) -> Node3D:

@@ -1,6 +1,11 @@
 name: RIFTBOUND Manual Builds
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/manual-builds.yml
   workflow_dispatch:
     inputs:
       platform:
@@ -20,7 +25,7 @@ permissions:
 jobs:
   android:
     name: Android APK (debug)
-    if: ${{ inputs.platform == 'all' || inputs.platform == 'android' }}
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[try-android-build]')) || inputs.platform == 'all' || inputs.platform == 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -74,6 +79,12 @@ jobs:
       - name: Run creature ecology, grazing, and predator smoke test
         run: godot --headless --path . --script res://tests/creature_ecology_smoke.gd
 
+      - name: Run automated production and conveyor smoke test
+        run: godot --headless --path . --script res://tests/automated_production_smoke.gd
+
+      - name: Run player factory route control smoke test
+        run: godot --headless --path . --script res://tests/factory_route_controls_smoke.gd
+
       - name: Export Android APK
         run: |
           mkdir -p build/android
@@ -86,7 +97,7 @@ jobs:
           name: riftbound-android-debug-apk
           path: build/android/RIFTBOUND.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   windows:
     name: Windows x86_64 build

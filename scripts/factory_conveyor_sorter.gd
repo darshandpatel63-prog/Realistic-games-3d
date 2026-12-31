@@ -39,6 +39,10 @@ func _build_visual() -> void:
 	indicator.emission_energy_multiplier = 0.65
 	_add_box("SorterBase", Vector3(1.25, 0.22, 0.94), Vector3(0.0, 0.11, 0.0), casing)
 	_add_box("SorterHousing", Vector3(0.76, 0.84, 0.70), Vector3(0.0, 0.62, 0.0), casing)
+	_add_box("JunctionMainFeed", Vector3(2.10, 0.10, 0.34), Vector3(0.0, 0.25, 0.0), casing)
+	_add_box("JunctionMillBranch", Vector3(0.34, 0.10, 1.25), Vector3(-0.58, 0.25, -0.66), casing)
+	_add_box("JunctionFabricatorBranch", Vector3(0.34, 0.10, 1.25), Vector3(0.58, 0.25, 0.66), casing)
+	_add_box("JunctionSplitterGate", Vector3(0.16, 0.32, 0.62), Vector3(0.0, 0.38, 0.0), indicator)
 	_add_box("SorterIndicator", Vector3(0.44, 0.20, 0.10), Vector3(0.0, 0.72, 0.40), indicator)
 	var label := Label3D.new()
 	label.text = "AUTO SORTER"

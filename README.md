@@ -107,9 +107,9 @@ The frontier camp has a Portable Pantry Dock, a Pantry Manifest Board, and a Sto
 
 ## Manual multi-platform builds
 
-Android ARM64 debug APK, Windows x86_64, and Linux x86_64 exports are available through a GitHub Actions workflow that runs **only when manually triggered**. A push or pull request will not start a build.
+Android ARM64 debug APK, Windows x86_64, and Linux x86_64 exports are available through GitHub Actions. Manual dispatch remains available for all platforms; a one-off Android attempt is also gated to the current marked commit that updates the build workflow. Ordinary gameplay pushes do not start builds.
 
-On GitHub mobile: open **Actions** → **RIFTBOUND Manual Builds** → **Run workflow** → choose a platform (or `all`) → tap **Run workflow**. Download the selected output from the run's **Artifacts** section. Artifacts expire after one day to keep storage use low.
+On GitHub mobile: open **Actions** → **RIFTBOUND Manual Builds** → **Run workflow** → choose a platform (or `all`) → tap **Run workflow**. Download the selected output from the run's **Artifacts** section. The Android APK artifact is retained for seven days; desktop artifacts are retained for one day.
 
 See [docs/BUILD_WORKFLOW.md](docs/BUILD_WORKFLOW.md) for the step-by-step guide and build limitations. The workflow has been committed but no build has been started or claimed successful yet.
 
@@ -121,7 +121,7 @@ The repository includes `tests/creature_ecology_smoke.gd`, `tests/persistence_sm
 
 - Repository-level checks confirm that the configured main scene, script preloads, input actions, and HUD/player signals are connected.
 - Camera ray-query, procedural shaders, streamed chunk wiring, living-environment signals, wind-to-foliage shader parameters, climate calculation wiring, chunk resource spawning, chunk-owned vegetation/rock batching, procedural PCM audio setup, and chunk wildlife/audio links were checked by repository inspection.
-- **Still required:** open the project in the Godot 4.8 editor, run a headless scene smoke test, and validate touch controls and frame time on a physical Android device. Creature behavior, discovery, chunk lifecycle, and Android performance also still require runtime validation. No runtime pass is claimed yet.
+- **Still required:** complete the gated Android export attempt, install the debug APK on an ARM64 Android device, and validate touch controls and frame time. Creature behavior, discovery, chunk lifecycle, and Android performance also still require runtime validation. No runtime pass is claimed yet.
 
 ## Development principles
 
@@ -189,3 +189,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TECHNICAL_ARCHITECTURE.md](docs
 - The Factory Sorter can cycle Balanced, Grain Mill Priority, and Fabricator Priority routing. Balanced mode alternates stations fairly; the selected mode and next balanced station are saved.
 - In-transit and buffered inputs count against the station's 24-unit input capacity. Manual queue requests also respect pending conveyor batches. Output cargo alone reserves Base Storage return capacity.
 - Source smoke coverage now includes input delivery, multi-ingredient fabrication, sorter priority and persistence, input-capacity protection, and the earlier output conveyor tests. Godot 4.8 runtime and Android validation remain pending.
+
+
+## Player-controlled factory route gates — Phase 3 foundation
+
+- Add four physical interactable route switches: Grain Mill input/output and Field Fabricator input/output. Players can pause or reopen each lane independently without discarding cargo already in transit.
+- Each input route displays and enforces a recipe-specific filter: Wheat for the Grain Mill, Iron Ore + Quartz for the Field Fabricator. Output routes accept only their own finished product.
+- The factory sorter now has visible branching junction geometry and live green/open or red/paused route indicators.
+- Route open/paused states persist with the world; older saves default every lane to open. Pausing an output route leaves finished goods in the machine buffer, and pausing an input route keeps materials in Base Storage.
+- Source smoke coverage is in `tests/factory_route_controls_smoke.gd`. Godot 4.8 runtime and Android validation remain pending until the build workflow completes.

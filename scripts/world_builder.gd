@@ -32,6 +32,7 @@ const ProductionControlSwitchScript = preload("res://scripts/production_control_
 const ProductionAutomationHubScript = preload("res://scripts/production_automation_hub.gd")
 const FactoryConveyorNetworkScript = preload("res://scripts/factory_conveyor_network.gd")
 const FactoryConveyorSorterScript = preload("res://scripts/factory_conveyor_sorter.gd")
+const FactoryRouteSwitchScript = preload("res://scripts/factory_route_switch.gd")
 
 const BASE_STORAGE_CAPACITY_UNITS := 120
 const FACTORY_CONVEYOR_MAX_CARGO := 16
@@ -207,6 +208,12 @@ var _next_factory_conveyor_cargo_id := 1
 var _factory_conveyor_network: Node3D
 var _factory_sort_mode := "balanced"
 var _factory_sort_next_station := "grain_mill"
+var _factory_route_enabled: Dictionary = {
+	"grain_mill_input": true,
+	"grain_mill_output": true,
+	"field_fabricator_input": true,
+	"field_fabricator_output": true
+}
 var _production_station_state: Dictionary = {
 	"grain_mill": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}},
 	"field_fabricator": {"running": false, "jobs": [], "progress_seconds": 0.0, "power_paid": false, "input_buffer": {}, "pending_input_jobs": 0, "output_buffer": {}}
@@ -1154,6 +1161,7 @@ func get_persistent_state() -> Dictionary:
 		"factory_conveyor_next_id": _next_factory_conveyor_cargo_id,
 		"factory_sort_mode": _factory_sort_mode,
 		"factory_sort_next_station": _factory_sort_next_station,
+		"factory_route_enabled": _factory_route_enabled.duplicate(true),
 		"auto_irrigation_enabled": _irrigation_enabled,
 		"season_index": _season_index,
 		"season_elapsed_seconds": _season_elapsed_seconds,
@@ -1197,7 +1205,18 @@ func load_persistent_state(state: Dictionary) -> bool:
 	_factory_sort_next_station = str(state.get("factory_sort_next_station", "grain_mill"))
 	if _factory_sort_next_station not in PRODUCTION_STATION_IDS:
 		_factory_sort_next_station = "grain_mill"
+	_factory_route_enabled = {
+		"grain_mill_input": true,
+		"grain_mill_output": true,
+		"field_fabricator_input": true,
+		"field_fabricator_output": true
+	}
+	var saved_route_states = state.get("factory_route_enabled", {})
+	if saved_route_states is Dictionary:
+		for route_key in _factory_route_enabled.keys():
+			_factory_route_enabled[route_key] = bool(saved_route_states.get(route_key, true))
 	_restore_factory_conveyor_cargo(state.get("factory_conveyor_cargo", []), state.get("factory_conveyor_next_id", 1))
+	_sync_factory_route_visuals()
 	_production_automation_enabled = bool(state.get("production_automation_enabled", false))
 	_production_automation_elapsed = 0.0
 	if _production_automation_enabled:
@@ -2028,6 +2047,8 @@ func _queue_production_job_from_base_storage(station_id: String) -> bool:
 	var state: Dictionary = _production_station_state.get(station_id, {})
 	if recipe.is_empty() or state.is_empty() or not bool(state.get("running", false)):
 		return false
+	if not is_factory_route_enabled(station_id, "input"):
+		return false
 	var jobs: Array = state.get("jobs", [])
 	var pending_jobs := int(state.get("pending_input_jobs", 0))
 	if jobs.size() + pending_jobs >= PRODUCTION_JOB_LIMIT:
@@ -2085,6 +2106,8 @@ func _dispatch_one_production_output(station_id: String) -> bool:
 	var recipe: Dictionary = PRODUCTION_RECIPES.get(station_id, {})
 	var state: Dictionary = _production_station_state.get(station_id, {})
 	if recipe.is_empty() or state.is_empty() or _factory_conveyor_cargo.size() >= FACTORY_CONVEYOR_MAX_CARGO:
+		return false
+	if not is_factory_route_enabled(station_id, "output"):
 		return false
 	var output_resource := str(recipe.get("output", ""))
 	var output_buffer: Dictionary = state.get("output_buffer", {})
@@ -2311,6 +2334,51 @@ func cycle_factory_sort_mode(actor: Node = null) -> String:
 	_factory_sort_mode = str(FACTORY_SORT_MODES[posmod(current_index + 1, FACTORY_SORT_MODES.size())])
 	_notify_power_actor(actor, "FACTORY SORTER  /  " + get_factory_sort_mode_label())
 	return _factory_sort_mode
+
+
+func is_factory_route_enabled(station_id: String, direction: String) -> bool:
+	if not PRODUCTION_RECIPES.has(station_id) or direction not in ["input", "output"]:
+		return false
+	return bool(_factory_route_enabled.get(station_id + "_" + direction, true))
+
+
+func get_factory_route_filter_label(station_id: String, direction: String) -> String:
+	if not PRODUCTION_RECIPES.has(station_id) or direction not in ["input", "output"]:
+		return "UNKNOWN ROUTE"
+	if direction == "output":
+		return "FLOUR" if station_id == "grain_mill" else "PRECISION COMPONENT"
+	return "WHEAT" if station_id == "grain_mill" else "IRON ORE + QUARTZ"
+
+
+func get_factory_route_status(station_id: String, direction: String) -> String:
+	var state_label := "OPEN" if is_factory_route_enabled(station_id, direction) else "PAUSED"
+	return "%s  /  %s  /  FILTER: %s" % [
+		station_id.replace("_", " ").to_upper(), state_label,
+		get_factory_route_filter_label(station_id, direction)
+	]
+
+
+func toggle_factory_route(station_id: String, direction: String, actor: Node = null) -> bool:
+	if not PRODUCTION_RECIPES.has(station_id) or direction not in ["input", "output"]:
+		return false
+	var route_key := station_id + "_" + direction
+	var enabled := not bool(_factory_route_enabled.get(route_key, true))
+	_factory_route_enabled[route_key] = enabled
+	_sync_factory_route_visuals()
+	_notify_power_actor(actor, "FACTORY ROUTE  /  " + get_factory_route_status(station_id, direction))
+	return enabled
+
+
+func _sync_factory_route_visuals() -> void:
+	if not is_instance_valid(_factory_conveyor_network) or not _factory_conveyor_network.has_method("set_route_enabled"):
+		return
+	for station_id in PRODUCTION_STATION_IDS:
+		for direction in ["input", "output"]:
+			_factory_conveyor_network.call("set_route_enabled", station_id, direction, is_factory_route_enabled(station_id, direction))
+			var switch_name := "FactoryRouteSwitch_%s_%s" % [station_id, direction]
+			var route_switch := get_node_or_null(switch_name)
+			if is_instance_valid(route_switch) and route_switch.has_method("refresh_state"):
+				route_switch.call("refresh_state")
 
 
 func _dispatch_automation_inputs() -> void:
@@ -3003,6 +3071,30 @@ func _create_factory_conveyor_network() -> void:
 	_factory_conveyor_network = network
 	_sync_factory_conveyor_visuals()
 	_create_factory_conveyor_sorter()
+	_sync_factory_route_visuals()
+	_create_factory_route_switches()
+
+
+func _create_factory_route_switches() -> void:
+	var route_specs := [
+		{"station_id": "grain_mill", "direction": "input", "x": 1.2, "z": -13.9},
+		{"station_id": "grain_mill", "direction": "output", "x": 2.6, "z": -13.9},
+		{"station_id": "field_fabricator", "direction": "input", "x": -4.2, "z": -19.5},
+		{"station_id": "field_fabricator", "direction": "output", "x": -2.8, "z": -19.5}
+	]
+	for route_spec in route_specs:
+		var route_switch := FactoryRouteSwitchScript.new()
+		var station_id := str(route_spec["station_id"])
+		var direction := str(route_spec["direction"])
+		var switch_name := "FactoryRouteSwitch_%s_%s" % [station_id, direction]
+		if get_node_or_null(switch_name) != null:
+			continue
+		route_switch.name = switch_name
+		var switch_x := float(route_spec["x"])
+		var switch_z := float(route_spec["z"])
+		route_switch.position = Vector3(switch_x, get_height(switch_x, switch_z), switch_z)
+		route_switch.call("configure", self, station_id, direction)
+		add_child(route_switch)
 
 
 func _get_factory_conveyor_waypoint(x: float, z: float) -> Vector3:

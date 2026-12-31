@@ -337,3 +337,10 @@ Automated input dispatch is a batch transaction. Before any Base Storage count i
 get_production_input_used_units() includes queued recipe reservations, the station input buffer, and all inbound cargo for that station. Manual queue operations count pending input jobs when checking job slots. The input buffer, pending batch count, cargo direction, resource, sequence, batch identity, and remaining travel time are persisted and validated on restore. Legacy saves default to empty input buffers and no inbound cargo.
 
 The generated Factory Sorter is an interactable routing controller. Balanced mode alternates the next station after each successful shipment; Grain Mill Priority and Fabricator Priority attempt the chosen station first. The selected mode and the next balanced station are saved. Output cargo alone reserves Base Storage return capacity because input cargo has already left storage and is charged to the machine input buffer.
+
+
+## Player-controlled factory routes and resource filters
+
+Four saved route gates control Grain Mill input, Grain Mill output, Field Fabricator input, and Field Fabricator output independently. Each gate is an interactable at the corresponding machine lane. Closing an input gate prevents new ingredient batches from being removed from Base Storage; closing an output gate leaves finished goods safely buffered. Cargo already in transit is allowed to finish, avoiding stranded or duplicated resources.
+
+The input route filter is recipe-backed rather than a free-form string: the Grain Mill route accepts only Wheat, while the Field Fabricator route accepts Iron Ore and Quartz. Outbound routes accept only the finished resource named by their station recipe. The generated sorter adds visible branch arms and route indicators; green means open and red means paused. Route gate states are stored in the world save. Missing route-state keys in older saves default to open so existing automated production remains compatible.

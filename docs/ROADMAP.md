@@ -367,3 +367,13 @@ The game is developed as one repository and one coherent project. Each milestone
 
 ### Planned next
 - [ ] Add player-assignable routes, more storage destinations, branching junctions, and smart resource filters for new production stations.
+
+
+### Player-controlled factory routes — implemented in source; runtime acceptance pending
+- [x] Add four interactable route switches for both directions of each production station.
+- [x] Let the player pause/re-open inbound and outbound lanes independently without destroying in-transit cargo.
+- [x] Add recipe-specific smart filters: Wheat to the Grain Mill; Iron Ore + Quartz to the Fabricator; each finished product returns only from its own machine.
+- [x] Add visible splitter-branch geometry and live route-open/paused indicators at the factory junction.
+- [x] Persist route gate states; legacy saves default all four routes to open.
+- [x] Add a route-control smoke test and include it in the Android build workflow.
+- [ ] Validate route switch interactions, belt visuals, and full Android gameplay after the one-off APK build.

@@ -1,6 +1,6 @@
 # Manual build workflow
 
-RIFTBOUND's build pipeline is intentionally **manual-only**. It does not run on `push`, pull requests, tags, releases, or a schedule.
+RIFTBOUND's build pipeline is **manual by default**. A single explicitly marked Android build attempt is also gated to a `main` push that changes this workflow file and includes the `[try-android-build]` commit marker. Pull requests, tags, releases, schedules, and ordinary gameplay pushes do not start builds.
 
 ## Platforms in the first build workflow
 
@@ -28,8 +28,8 @@ The artifact retention is one day to limit storage use. Download the file before
 
 ## Important build boundaries
 
-- Saving code or pushing a commit does **not** start a build. Only the GitHub Actions **Run workflow** button starts this workflow.
-- Do not add `push`, `pull_request`, `schedule`, or `workflow_run` triggers to this file unless the project owner explicitly changes the manual-only policy.
+- Ordinary gameplay commits do **not** start a build. The one-off Android attempt is the only push-based exception; future manual runs still use the GitHub Actions **Run workflow** button.
+- Keep push triggers limited to explicitly marked, one-off build attempts. Do not add pull-request, schedule, or workflow-run triggers.
 - These are debug builds for early testing, not store-ready signed releases.
 - The Android preset currently targets ARM64. A 32-bit-only Android device is not supported by this first preset.
 - The Android application ID is currently `com.riftbound.infiniteworlds`. Decide the final store identity before publishing; changing it later creates a separate Android app identity.
@@ -42,4 +42,11 @@ The first manual run failed before Godot started because `android-actions/setup-
 
 ## What counts as verified
 
-A workflow file being committed does not mean a build succeeded. A platform is verified only after a manually started workflow run succeeds and the exported file is downloaded and smoke-tested on that platform. Android additionally needs a real-device install and gameplay check. No build has been started automatically by this commit.
+A workflow file being committed does not mean a build succeeded. A platform is verified only after its workflow run succeeds and the exported file is downloaded and smoke-tested. Android additionally needs a real-device install and gameplay check. The current marked update requests one automatic Android debug build; its result must be checked separately.
+
+
+## One-off Android build attempt from the main update
+
+A single automatic Android debug APK attempt is enabled for the game update commit marked with `[try-android-build]`. It is gated to a push that changes this workflow file on `main`; ordinary gameplay-code pushes do not start another build. Manual workflow dispatch remains available for Android, Windows, and Linux exports. The Android job now runs the automated production/conveyor smoke test and the player route-control smoke test before export. Its APK artifact is retained for seven days.
+
+The one-off attempt is considered successful only when the Android job completes and the `RIFTBOUND.apk` artifact is present. Android additionally needs an install and gameplay check on a real ARM64 device; a successful cloud export alone does not prove device compatibility.
