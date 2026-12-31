@@ -78,7 +78,7 @@ func _run() -> void:
 		_check(streamer.get_node_or_null(NodePath(chunk_name)) != null, "Starting terrain tile exists: " + chunk_name)
 
 	var main_source := FileAccess.get_file_as_string("res://scripts/main.gd")
-	_check(main_source.contains('Vector3(2.0, world.get_height(2.0, 2.0) + 0.12, 2.0)'), "New player spawns above ground away from the four-chunk corner")
+	_check(main_source.contains('Vector3(3.0, world.get_height(3.0, 3.0) + 0.12, 3.0)'), "New player spawns above ground away from the four-chunk corner")
 	_check(main_source.contains('if restored_position.y < ground_height + 0.12'), "Older saves are lifted above the rebuilt terrain surface")
 
 	print("MOBILE GAMEPLAY CONTROLS SMOKE TEST: %d checks passed, %d failures." % [_checks_passed, _failures.size()])
