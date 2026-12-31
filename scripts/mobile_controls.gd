@@ -3,6 +3,8 @@ extends Control
 signal movement_changed(value: Vector2)
 signal jump_requested
 signal interact_requested
+signal capsule_action_requested
+signal training_requested
 signal context_action_requested(action_key: String)
 signal sprint_changed(value: bool)
 signal view_toggle_requested
