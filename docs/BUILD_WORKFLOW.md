@@ -60,3 +60,8 @@ The Android workflow independently reloads `player_controller.gd` with Godot's G
 ## Core GDScript compatibility cleanup
 
 The Godot 4.8 runner also checks that core player, water utility, fishing, predator, campfire, and procedural audio scripts compile. Primitive cone visuals use the supported cylinder mesh with a zero-radius top. Mobile touch look queries the viewport visible rectangle, and procedural audio uses the supported `sin()` function.
+
+
+## Android Gradle export configuration
+
+The Android export preset now enables Godot's Gradle build path because the preset overrides minimum SDK 24 and target SDK 36. The project also enables ETC2/ASTC texture import as required by Godot's Android export validation. The debug APK remains signed with Godot's default debug key and is for device testing, not Google Play release.

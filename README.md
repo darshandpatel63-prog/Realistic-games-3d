@@ -107,7 +107,7 @@ The frontier camp has a Portable Pantry Dock, a Pantry Manifest Board, and a Sto
 
 ## Manual multi-platform builds
 
-Android ARM64 debug APK, Windows x86_64, and Linux x86_64 exports are available through GitHub Actions. Manual dispatch remains available for all platforms; a one-off Android attempt is also gated to the current marked commit that updates the build workflow. Ordinary gameplay pushes do not start builds.
+Android ARM64 debug APK, Windows x86_64, and Linux x86_64 exports are available through GitHub Actions. The Android preset uses Gradle Build and ETC2/ASTC texture import for Godot 4.8. Manual dispatch remains available for all platforms; a one-off Android attempt is also gated to the current marked commit that updates the build workflow. Ordinary gameplay pushes do not start builds.
 
 On GitHub mobile: open **Actions** → **RIFTBOUND Manual Builds** → **Run workflow** → choose a platform (or `all`) → tap **Run workflow**. Download the selected output from the run's **Artifacts** section. The Android APK artifact is retained for seven days; desktop artifacts are retained for one day.
 
