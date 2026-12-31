@@ -93,7 +93,7 @@ func _start_expedition(slot_id: int, saved_payload: Dictionary, recovered_backup
 		player.call("load_persistent_state", saved_payload.get("player", {}))
 	else:
 		# Spawn inside one terrain cell, not exactly on the four-chunk corner.
-		player.global_position = Vector3(2.0, world.get_height(2.0, 2.0) + 0.12, 2.0)
+		player.global_position = Vector3(3.0, world.get_height(3.0, 3.0) + 0.12, 3.0)
 	# Older saves may have been recorded while the terrain collider was missing.
 	# Never resume below the new ground surface.
 	var restored_position: Vector3 = player.global_position
