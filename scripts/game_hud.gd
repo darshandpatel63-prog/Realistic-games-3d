@@ -14,6 +14,7 @@ signal save_requested
 signal eat_requested
 signal drink_requested
 signal building_requested
+signal context_action_requested(action_key: String)
 
 var _objective_label: Label
 var _prompt_label: Label
@@ -45,6 +46,7 @@ func _ready() -> void:
 	mobile_controls.eat_requested.connect(func(): eat_requested.emit())
 	mobile_controls.drink_requested.connect(func(): drink_requested.emit())
 	mobile_controls.building_requested.connect(func(): building_requested.emit())
+	mobile_controls.context_action_requested.connect(func(action_key: String): context_action_requested.emit(action_key))
 
 func _build_hud() -> void:
 	var root := Control.new()
@@ -157,6 +159,11 @@ func set_capsule_action_label(value: String) -> void:
 func set_training_action_label(value: String) -> void:
 	if is_instance_valid(_mobile_controls) and _mobile_controls.has_method("set_training_action_label"):
 		_mobile_controls.call("set_training_action_label", value)
+
+
+func set_context_action(label: String, action_key: String) -> void:
+	if is_instance_valid(_mobile_controls) and _mobile_controls.has_method("set_context_action"):
+		_mobile_controls.call("set_context_action", label, action_key)
 
 
 func set_creature_status(value: String) -> void:
