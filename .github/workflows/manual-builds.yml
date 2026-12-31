@@ -88,7 +88,7 @@ jobs:
       - name: Run player factory route control smoke test
         run: godot --headless --path . --script res://tests/factory_route_controls_smoke.gd
 
-      - name: Run mobile controls and starting terrain smoke test
+      - name: Run mobile controls and safe starting terrain smoke test
         run: godot --headless --path . --script res://tests/mobile_gameplay_controls_smoke.gd
 
       - name: Run player movement and terrain physics regression test
